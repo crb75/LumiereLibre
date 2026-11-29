@@ -39,8 +39,15 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 
 ## Effets
 
-Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes (sol et mur),
-Étang aux poissons et Le sol est de la lave (sol uniquement).
+Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière
+(sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
+
+## Foot de lumière
+
+Deux équipes, les Bleus et les Orange, se disputent un ballon lumineux. Chaque équipe défend le but de sa
+couleur, placé sur un petit côté de l'image. On pousse le ballon en bougeant juste à côté de lui : il part
+à l'opposé du mouvement. Il rebondit sur les bords et ralentit tout seul. Après un but, le ballon revient
+au centre et palpite un instant avant d'être de nouveau jouable. La première équipe à 5 buts gagne le match.
 
 ## Tape-taupes
 
