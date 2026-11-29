@@ -39,8 +39,16 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 
 ## Effets
 
-Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles (sol et mur),
+Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes (sol et mur),
 Étang aux poissons et Le sol est de la lave (sol uniquement).
+
+## Tape-taupes
+
+Des taupes sortent de leurs trous pendant 45 secondes : il faut les taper (du pied au sol, de la main au mur)
+avant qu'elles ne replongent. Une taupe vaut 1 point, une taupe dorée, plus rare et plus furtive, en vaut 3.
+La partie accélère : les taupes restent de moins en moins longtemps et sortent jusqu'à trois à la fois.
+Une taupe ne peut être tapée qu'une fois complètement sortie, ce qui évite qu'un joueur déjà en mouvement
+sur le trou marque sans l'avoir vue.
 
 ## Sol ou mur
 
