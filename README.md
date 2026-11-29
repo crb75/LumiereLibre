@@ -1,1 +1,92 @@
-# LumiereLibre
+# Lumière Libre
+
+Projection interactive libre et gratuite : un vidéoprojecteur, une webcam, un navigateur.
+Les effets projetés au sol (ou au mur) réagissent aux mouvements des personnes.
+
+Aucune installation, aucune dépendance, aucun compte : tout tourne en local dans le navigateur.
+
+## Lancer
+
+- **macOS** : double-cliquez sur `start.command` (la première fois : clic droit → Ouvrir).
+- **Autre** : `python3 -m http.server 8765` dans ce dossier, puis ouvrez <http://localhost:8765>.
+
+Il faut passer par `localhost` (ou https) : les navigateurs refusent la caméra sur une page ouverte en `file://`.
+Chrome ou Edge recommandés.
+
+## Installation matérielle
+
+1. Branchez le vidéoprojecteur et pointez-le vers le sol ou le mur.
+2. Placez la webcam près du projecteur, de façon à ce qu'elle voie toute l'image projetée.
+3. Ouvrez la page sur l'écran du projecteur, passez en plein écran (`F`).
+4. Ouvrez **Caméra & calibration** (`C`), cochez **Afficher la mire**, puis faites glisser les poignées 1 à 4
+   sur les quatre coins numérotés visibles dans l'aperçu caméra.
+5. Cochez **Afficher la détection** et réglez la **sensibilité** : seuls les joueurs doivent apparaître en vert.
+
+Si les mouvements sont inversés (rétro-projection, caméra en face), utilisez les options **Miroir**.
+
+## Raccourcis
+
+| Touche | Action |
+| --- | --- |
+| `M` / `Échap` | Menu |
+| `C` | Caméra & calibration |
+| `F` | Plein écran |
+| `S` | Basculer sol / mur |
+| `D` | Afficher la détection |
+| `←` `→` | Effet précédent / suivant |
+
+La souris et le tactile simulent un mouvement : pratique pour tester sans caméra.
+
+## Effets
+
+Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles (sol et mur),
+Étang aux poissons et Le sol est de la lave (sol uniquement).
+
+## Sol ou mur
+
+Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) change trois choses :
+
+- les effets proposés : ceux pensés pour être vus du dessus ne sont listés qu'au sol ;
+- le comportement de certains effets : au mur, les bulles montent et les feuilles bousculées tombent ;
+- la calibration : coins, sensibilité, rémanence et miroirs sont mémorisés séparément pour chaque surface.
+
+## Le sol est de la lave
+
+Une manche alterne une phase calme (compte à rebours, de nouvelles pierres émergent) et 12 secondes de lave.
+Poser le pied hors des pierres coûte une vie (3 vies). Seuls les pieds comptent : pour chaque silhouette
+détectée, le jeu ne retient que sa partie la plus basse dans l'image caméra, là où le corps touche le sol.
+Le buste ou un bras qui dépasse au-dessus de la lave ne brûle donc pas. Cela suppose une caméra tenue à
+l'endroit ; avec l'affichage de la détection (`D`), les pieds reconnus apparaissent en rouge. Chaque manche réussie fait monter le niveau :
+pierres moins nombreuses et plus petites, puis, dès le niveau 2, des pierres qui clignotent avant de couler.
+La détection repose sur le mouvement : rester parfaitement immobile dans la lave n'est pas pénalisé.
+
+## Limites connues
+
+La détection compare deux images successives d'une webcam ordinaire. La caméra voit donc aussi l'image projetée :
+un effet très animé peut se déclencher tout seul. Pour limiter cela :
+
+- baissez la sensibilité jusqu'à ce que l'écran de détection reste vide sans personne ;
+- gardez un peu de lumière ambiante (la projection paraît moins contrastée à la caméra) ;
+- désactivez l'exposition automatique de la webcam si elle le permet ;
+- idéalement, utilisez une caméra infrarouge (avec éclairage IR) : elle ne voit pas la projection.
+
+## Ajouter un effet
+
+Créez `js/effects/mon-effet.js`, ajoutez la balise `<script>` correspondante dans `index.html` :
+
+```js
+FLP.register({
+  id: 'mon-effet', name: 'Mon effet', desc: 'Description', icon: '✨', colors: ['#444', '#111'],
+  // surfaces: ['sol'],           // facultatif : réserver l'effet au sol ou au mur
+  create(w, h, { surface }) {   // surface vaut 'sol' ou 'mur'
+    return {
+      update(dt, motion) {
+        // motion.sample(nx, ny)   -> activité 0..1 à une position normalisée
+        // motion.forEachHit(fn)   -> fn(nx, ny) pour chaque cellule en mouvement sur cette image
+        // motion.gradient(nx, ny, out) -> direction de la zone la plus active
+      },
+      draw(ctx, w, h) { /* dessin Canvas 2D */ },
+    };
+  },
+});
+```

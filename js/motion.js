@@ -1,0 +1,257 @@
+// Moteur de détection : webcam -> grille de mouvement exprimée dans le repère de l'écran projeté.
+// Principe : différence de luminosité entre deux images successives, échantillonnée à travers
+// une homographie (les 4 coins de la zone projetée repérés dans l'image caméra).
+(function () {
+  const FLP = window.FLP;
+  const S = FLP.settings;
+
+  const GW = 80, GH = 45, N = GW * GH; // grille de détection (repère écran)
+  const CW = 160, CH = 120; // image caméra réduite pour l'analyse
+
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.setAttribute('playsinline', '');
+  video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;top:0';
+
+  const cam = document.createElement('canvas');
+  cam.width = CW;
+  cam.height = CH;
+  const cctx = cam.getContext('2d', { willReadFrequently: true });
+
+  const lut = new Int32Array(N); // cellule -> index du pixel caméra
+  const camY = new Float32Array(N); // cellule -> hauteur dans l'image caméra (en pixels, 0 = haut)
+  const feet = new Uint8Array(N);
+  const label = new Uint8Array(N);
+  const members = new Int32Array(N);
+  const prev = new Float32Array(N);
+  const raw = new Uint8Array(N);
+  let warm = 5; // images à ignorer après un changement (référence invalide)
+  let lastTime = -1;
+  let stream = null;
+  const pending = []; // points injectés par la souris / le tactile
+
+  const M = (FLP.motion = {
+    gw: GW,
+    gh: GH,
+    grid: new Float32Array(N), // 1 = mouvement à l'instant, décroît ensuite vers 0
+    hit: new Uint8Array(N), // 1 = mouvement détecté sur cette image précise
+    video,
+    status: 'idle', // idle | starting | ok | error
+    error: '',
+    activity: 0,
+    onStatus: null,
+
+    async start() {
+      this.stop();
+      this._setStatus('starting');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        this.error = 'Caméra inaccessible (ouvrez la page via http://localhost ou https).';
+        return this._setStatus('error');
+      }
+      try {
+        const videoC = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
+        if (S.deviceId) videoC.deviceId = { exact: S.deviceId };
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: videoC, audio: false });
+        } catch (e) {
+          if (!S.deviceId) throw e;
+          delete videoC.deviceId; // la caméra mémorisée n'existe plus : on prend celle par défaut
+          stream = await navigator.mediaDevices.getUserMedia({ video: videoC, audio: false });
+        }
+        if (!video.isConnected) document.body.appendChild(video);
+        video.srcObject = stream;
+        await video.play();
+        warm = 5;
+        this._setStatus('ok');
+      } catch (e) {
+        this.error = e && e.name === 'NotAllowedError' ? 'Accès à la caméra refusé.' : 'Caméra indisponible : ' + (e && e.message ? e.message : e);
+        this._setStatus('error');
+      }
+    },
+
+    stop() {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    },
+
+    async listCameras() {
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        return all.filter((d) => d.kind === 'videoinput');
+      } catch (e) {
+        return [];
+      }
+    },
+
+    currentDeviceId() {
+      const t = stream && stream.getVideoTracks()[0];
+      return t && t.getSettings ? t.getSettings().deviceId || '' : '';
+    },
+
+    _setStatus(s) {
+      this.status = s;
+      if (this.onStatus) this.onStatus(s);
+    },
+
+    // Recalcule la table cellule -> pixel caméra à partir des 4 coins calibrés.
+    rebuild() {
+      const q = S.quad;
+      const x0 = q[0][0], y0 = q[0][1], x1 = q[1][0], y1 = q[1][1];
+      const x2 = q[2][0], y2 = q[2][1], x3 = q[3][0], y3 = q[3][1];
+      const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3;
+      const dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
+      const den = dx1 * dy2 - dx2 * dy1;
+      let g = 0, h = 0;
+      if (Math.abs(den) > 1e-9) {
+        g = (sx * dy2 - dx2 * sy) / den;
+        h = (dx1 * sy - sx * dy1) / den;
+      }
+      const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, c = x0;
+      const d = y1 - y0 + g * y1, e = y3 - y0 + h * y3, f = y0;
+      for (let y = 0; y < GH; y++) {
+        for (let x = 0; x < GW; x++) {
+          let u = (x + 0.5) / GW, v = (y + 0.5) / GH;
+          if (S.flipH) u = 1 - u;
+          if (S.flipV) v = 1 - v;
+          const w = g * u + h * v + 1 || 1e-6;
+          const cx = FLP.clamp(Math.round(((a * u + b * v + c) / w) * CW), 0, CW - 2);
+          const cy = FLP.clamp(Math.round(((d * u + e * v + f) / w) * CH), 0, CH - 2);
+          lut[y * GW + x] = (cy * CW + cx) * 4;
+          camY[y * GW + x] = ((d * u + e * v + f) / w) * CH;
+        }
+      }
+      warm = 5;
+    },
+
+    // Injecte un point de "mouvement" (souris, tactile) en coordonnées normalisées 0..1.
+    pointer(nx, ny) {
+      pending.push(nx, ny);
+    },
+
+    update(dt) {
+      const g = this.grid, hit = this.hit;
+      this.feetFresh = false;
+      hit.fill(0);
+      const dec = dt / Math.max(0.05, S.persist);
+      for (let i = 0; i < N; i++) g[i] = g[i] > dec ? g[i] - dec : 0;
+
+      if (stream && video.readyState >= 2 && video.currentTime !== lastTime) {
+        lastTime = video.currentTime;
+        cctx.drawImage(video, 0, 0, CW, CH);
+        const d = cctx.getImageData(0, 0, CW, CH).data;
+        const thr = S.threshold;
+        const row = CW * 4;
+        let n = 0;
+        for (let i = 0; i < N; i++) {
+          const p = lut[i];
+          // moyenne 2x2 pour atténuer le bruit du capteur
+          const l =
+            ((d[p] + d[p + 4] + d[p + row] + d[p + row + 4]) * 77 +
+              (d[p + 1] + d[p + 5] + d[p + row + 1] + d[p + row + 5]) * 150 +
+              (d[p + 2] + d[p + 6] + d[p + row + 2] + d[p + row + 6]) * 29) / 1024;
+          const on = Math.abs(l - prev[i]) > thr ? 1 : 0;
+          raw[i] = on;
+          n += on;
+          prev[i] = l;
+        }
+        this.activity = n / N;
+        if (warm > 0) {
+          warm--;
+        } else if (n < N * 0.5) {
+          // plus de la moitié de l'image qui change = variation d'éclairage globale, pas un joueur
+          for (let y = 0; y < GH; y++) {
+            for (let x = 0; x < GW; x++) {
+              const i = y * GW + x;
+              if (!raw[i]) continue;
+              // on exige au moins 2 voisines actives pour éliminer les pixels isolés
+              let c = 0;
+              for (let yy = y > 0 ? y - 1 : y; yy <= y + 1 && yy < GH; yy++) {
+                for (let xx = x > 0 ? x - 1 : x; xx <= x + 1 && xx < GW; xx++) c += raw[yy * GW + xx];
+              }
+              if (c >= 3) {
+                hit[i] = 1;
+                g[i] = 1;
+              }
+            }
+          }
+        }
+      }
+
+      for (let k = 0; k < pending.length; k += 2) {
+        const px = Math.floor(pending[k] * GW), py = Math.floor(pending[k + 1] * GH);
+        for (let yy = py - 1; yy <= py + 1; yy++) {
+          for (let xx = px - 1; xx <= px + 1; xx++) {
+            if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue;
+            hit[yy * GW + xx] = 1;
+            g[yy * GW + xx] = 1;
+          }
+        }
+      }
+      pending.length = 0;
+    },
+
+    // Isole les pieds : renvoie une grille où seules les cellules "au sol" valent 1.
+    // Une caméra placée de biais voit tout le corps d'un joueur s'étaler sur le sol. On regroupe
+    // donc les cellules actives en silhouettes, et on ne garde de chacune que sa partie la plus
+    // basse dans l'image caméra : c'est là que le corps touche le sol (caméra tenue à l'endroit).
+    computeFeet(minV = 0.5) {
+      const g = this.grid;
+      feet.fill(0);
+      label.fill(0);
+      for (let start = 0; start < N; start++) {
+        if (label[start] || g[start] < minV) continue;
+        let count = 0, head = 0, lo = camY[start], hi = lo;
+        members[count++] = start;
+        label[start] = 1;
+        while (head < count) {
+          const i = members[head++], x = i % GW, y = (i - x) / GW;
+          if (camY[i] < lo) lo = camY[i];
+          if (camY[i] > hi) hi = camY[i];
+          // voisinage élargi (±2) : une silhouette morcelée reste un seul groupe
+          for (let yy = Math.max(0, y - 2); yy <= y + 2 && yy < GH; yy++) {
+            for (let xx = Math.max(0, x - 2); xx <= x + 2 && xx < GW; xx++) {
+              const j = yy * GW + xx;
+              if (!label[j] && g[j] >= minV) {
+                label[j] = 1;
+                members[count++] = j;
+              }
+            }
+          }
+        }
+        if (count < 4) continue; // bruit isolé
+        const band = Math.max(4, (hi - lo) * 0.25);
+        for (let k = 0; k < count; k++) if (camY[members[k]] >= hi - band) feet[members[k]] = 1;
+      }
+      this.feetFresh = true;
+      return feet;
+    },
+    feet,
+    feetFresh: false,
+
+    // Niveau d'activité (0..1) à une position normalisée.
+    sample(nx, ny) {
+      if (nx < 0 || ny < 0 || nx >= 1 || ny >= 1) return 0;
+      return this.grid[Math.floor(ny * GH) * GW + Math.floor(nx * GW)];
+    },
+
+    // Gradient de l'activité : pointe vers la zone la plus active.
+    gradient(nx, ny, out) {
+      const x = FLP.clamp(Math.floor(nx * GW), 1, GW - 2), y = FLP.clamp(Math.floor(ny * GH), 1, GH - 2);
+      const i = y * GW + x, g = this.grid;
+      out[0] = g[i + 1] - g[i - 1];
+      out[1] = g[i + GW] - g[i - GW];
+      return out;
+    },
+
+    // Appelle fn(nx, ny) pour chaque cellule touchée sur cette image.
+    forEachHit(fn) {
+      const hit = this.hit;
+      for (let i = 0; i < N; i++) {
+        if (hit[i]) fn(((i % GW) + 0.5) / GW, (Math.floor(i / GW) + 0.5) / GH);
+      }
+    },
+  });
+
+  M.rebuild();
+})();
