@@ -39,15 +39,16 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 
 ## Effets
 
-Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière
-(sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
+Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
+Air hockey (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
 
-## Foot de lumière
+## Sol ou mur
 
-Deux équipes, les Bleus et les Orange, se disputent un ballon lumineux. Chaque équipe défend le but de sa
-couleur, placé sur un petit côté de l'image. On pousse le ballon en bougeant juste à côté de lui : il part
-à l'opposé du mouvement. Il rebondit sur les bords et ralentit tout seul. Après un but, le ballon revient
-au centre et palpite un instant avant d'être de nouveau jouable. La première équipe à 5 buts gagne le match.
+Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) change trois choses :
+
+- les effets proposés : ceux pensés pour être vus du dessus ne sont listés qu'au sol ;
+- le comportement de certains effets : au mur, les bulles montent et les feuilles bousculées tombent ;
+- la calibration : coins, sensibilité, rémanence et miroirs sont mémorisés séparément pour chaque surface.
 
 ## Tape-taupes
 
@@ -57,13 +58,21 @@ La partie accélère : les taupes restent de moins en moins longtemps et sortent
 Une taupe ne peut être tapée qu'une fois complètement sortie, ce qui évite qu'un joueur déjà en mouvement
 sur le trou marque sans l'avoir vue.
 
-## Sol ou mur
+## Foot de lumière
 
-Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) change trois choses :
+Deux équipes, les Bleus et les Orange, se disputent un ballon lumineux. Chaque équipe défend le but de sa
+couleur, placé sur un petit côté de l'image. On pousse le ballon en bougeant juste à côté de lui : il part
+à l'opposé du mouvement. Il rebondit sur les bords et ralentit tout seul. Après un but, le ballon revient
+au centre et palpite un instant avant d'être de nouveau jouable. La première équipe à 5 buts gagne le match.
 
-- les effets proposés : ceux pensés pour être vus du dessus ne sont listés qu'au sol ;
-- le comportement de certains effets : au mur, les bulles montent et les feuilles bousculées tombent ;
-- la calibration : coins, sensibilité, rémanence et miroirs sont mémorisés séparément pour chaque surface.
+## Air hockey
+
+Deux camps, les Rouges et les Bleus, chacun dans sa moitié de table avec un maillet lumineux. Le maillet
+suit le joueur qui bouge dans sa moitié : s'ils sont plusieurs, il reste avec celui qu'il suit déjà, et
+rejoint un autre joueur quand le premier s'immobilise. Il ne franchit pas la ligne médiane. Le palet glisse
+presque sans frottement, rebondit sur les bandes et part d'autant plus vite que le maillet le frappe fort.
+Après un but, l'engagement revient au camp qui a encaissé. La première équipe à 7 buts gagne la partie.
+Les mouvements tout près du palet sont ignorés, pour que le maillet ne soit pas attiré par le palet projeté.
 
 ## Le sol est de la lave
 
