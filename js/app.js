@@ -294,9 +294,11 @@
         const v = g[y * M.gw + x];
         if (v <= 0) continue;
         // en rouge : les cellules reconnues comme des pieds (effets qui en ont besoin)
+        // et en bleu clair celles reconnues comme des mains
         const foot = M.feetFresh && M.feet[y * M.gw + x];
-        ctx.fillStyle = foot ? '#ff2d2d' : '#39ff14';
-        ctx.globalAlpha = foot ? 0.85 : v * 0.6;
+        const hand = M.handsFresh && M.handMask[y * M.gw + x];
+        ctx.fillStyle = foot ? '#ff2d2d' : hand ? '#22d3ee' : '#39ff14';
+        ctx.globalAlpha = foot || hand ? 0.85 : v * 0.6;
         ctx.fillRect(x * cw, y * ch, cw + 1, ch + 1);
       }
     }
@@ -340,7 +342,8 @@
     M.update(dt);
     if (mire) drawMire();
     else if (current) {
-      current.update(dt, M);
+      // les effets `hands: true` ne reçoivent que les mouvements des mains (voir motion.computeHands)
+      current.update(dt, FLP.effects[index].hands ? M.handsView() : M);
       current.draw(ctx, W, H);
       if (debug) drawDebug();
       if (S.rotateMin > 0 && !menuOpen && !settingsOpen) {

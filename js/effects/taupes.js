@@ -8,6 +8,7 @@
 
   FLP.register({
     id: 'taupes',
+    hands: true, // seules les mains comptent, pas le reste du corps
     name: 'Tape-taupes',
     desc: `${ROUND} secondes pour taper un maximum de taupes. Les dorées valent ${GOLD_POINTS} points !`,
     icon: '🔨',

@@ -20,6 +20,7 @@
 
   FLP.register({
     id: 'patinoire',
+    hands: true, // seules les mains comptent, pas le reste du corps
     name: 'Patinoire',
     desc: 'Votre patineur vous suit : évitez tout ce qui arrive et tenez le plus longtemps possible !',
     icon: '⛸️',

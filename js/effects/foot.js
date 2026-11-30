@@ -10,6 +10,7 @@
 
   FLP.register({
     id: 'foot',
+    hands: true, // seules les mains comptent, pas le reste du corps
     name: 'Foot de lumière',
     desc: `Deux équipes, un ballon : poussez-le dans le but adverse. Premier à ${WIN} !`,
     icon: '⚽',

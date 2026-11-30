@@ -17,6 +17,7 @@
 
   FLP.register({
     id: 'sapin',
+    hands: true, // seules les mains comptent, pas le reste du corps
     name: 'Le chat et le sapin',
     desc: 'Le chat fait tomber les boules du sapin : rattrapez-les avec le panier des souris !',
     icon: '🎄',

@@ -14,6 +14,7 @@
 
   FLP.register({
     id: 'curling',
+    hands: true, // seules les mains comptent, pas le reste du corps
     name: 'Curling',
     desc: `Duel à deux joueurs, chacun son tour : lancez la pierre, balayez devant elle pour l'amener au centre de la cible.`,
     icon: '🥌',

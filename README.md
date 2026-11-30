@@ -52,6 +52,23 @@ Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) cha
 - le comportement de certains effets : au mur, les bulles montent et les feuilles bousculées tombent ;
 - la calibration : coins, sensibilité, rémanence et miroirs sont mémorisés séparément pour chaque surface.
 
+## Jeux qui ne suivent que les mains
+
+Dans Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière, Le chat
+et le sapin et Patinoire, seules les mains (en pratique : la main et le bras) commandent le jeu. Le reste du
+corps est ignoré, pour qu'un joueur qui marche ou se penche ne déclenche rien.
+
+La caméra ne voit que ce qui bouge ; le tri se fait donc par silhouette en mouvement :
+
+- un joueur immobile qui tend ou agite le bras : tout ce qui bouge est pris en compte ;
+- un joueur dont tout le corps bouge : seul ce qui dépasse nettement sur les côtés, au-dessus des jambes,
+  est retenu, c'est-à-dire un bras tendu. Bras le long du corps, rien n'est détecté.
+
+Le plus fiable est donc de rester en place et de jouer bras tendu. Deux limites : une jambe qui bouge seule,
+le reste du corps étant immobile, est prise pour un bras ; et un bras levé droit au-dessus de la tête pendant
+que l'on marche n'est pas reconnu. Cela suppose une caméra tenue à l'endroit. Avec l'affichage de la
+détection (`D`), les cellules retenues comme mains apparaissent en bleu clair, le reste en vert.
+
 ## Tape-taupes
 
 Des taupes sortent de leurs trous pendant 45 secondes : il faut les taper (du pied au sol, de la main au mur)
@@ -187,6 +204,7 @@ Créez `js/effects/mon-effet.js`, ajoutez la balise `<script>` correspondante da
 FLP.register({
   id: 'mon-effet', name: 'Mon effet', desc: 'Description', icon: '✨', colors: ['#444', '#111'],
   // surfaces: ['sol'],           // facultatif : réserver l'effet au sol ou au mur
+  // hands: true,                // facultatif : ne recevoir que les mouvements des mains
   create(w, h, { surface }) {   // surface vaut 'sol' ou 'mur'
     return {
       update(dt, motion) {

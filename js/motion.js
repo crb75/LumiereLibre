@@ -21,7 +21,10 @@
 
   const lut = new Int32Array(N); // cellule -> index du pixel caméra
   const camY = new Float32Array(N); // cellule -> hauteur dans l'image caméra (en pixels, 0 = haut)
+  const camX = new Float32Array(N); // cellule -> abscisse dans l'image caméra (en pixels)
   const feet = new Uint8Array(N);
+  const handMask = new Uint8Array(N);
+  let bodyRef = 0; // hauteur (pixels caméra) de la plus grande silhouette vue récemment
   const label = new Uint8Array(N);
   const members = new Int32Array(N);
   const prev = new Float32Array(N);
@@ -29,6 +32,7 @@
   let warm = 5; // images à ignorer après un changement (référence invalide)
   let lastTime = -1;
   let stream = null;
+  let hands = null; // vue filtrée renvoyée par handsView()
   const pending = []; // points injectés par la souris / le tactile
 
   const M = (FLP.motion = {
@@ -119,6 +123,7 @@
           const cy = FLP.clamp(Math.round(((d * u + e * v + f) / w) * CH), 0, CH - 2);
           lut[y * GW + x] = (cy * CW + cx) * 4;
           camY[y * GW + x] = ((d * u + e * v + f) / w) * CH;
+          camX[y * GW + x] = ((a * u + b * v + c) / w) * CW;
         }
       }
       warm = 5;
@@ -132,6 +137,7 @@
     update(dt) {
       const g = this.grid, hit = this.hit;
       this.feetFresh = false;
+      this.handsFresh = false;
       hit.fill(0);
       const dec = dt / Math.max(0.05, S.persist);
       for (let i = 0; i < N; i++) g[i] = g[i] > dec ? g[i] - dec : 0;
@@ -228,6 +234,82 @@
     },
     feet,
     feetFresh: false,
+
+    // Isole les mains : renvoie une grille où seules les cellules "main ou bras" valent 1.
+    // La détection ne voit que ce qui bouge. On regroupe les cellules actives en silhouettes,
+    // repérées dans l'image caméra (caméra tenue à l'endroit) :
+    //  - une petite silhouette est un membre qui bouge seul, le reste du corps étant immobile :
+    //    on la garde entière (c'est le cas d'un joueur planté qui tend le bras) ;
+    //  - une grande silhouette est un corps entier en mouvement : on n'en garde que ce qui
+    //    dépasse nettement sur les côtés, au-dessus des jambes, c'est-à-dire un bras tendu.
+    // "Grande" s'entend par rapport à la plus grande silhouette vue récemment (bodyRef).
+    computeHands(minV = 0.4) {
+      const g = this.grid;
+      handMask.fill(0);
+      label.fill(0);
+      bodyRef *= 0.9995;
+      for (let start = 0; start < N; start++) {
+        if (label[start] || g[start] < minV) continue;
+        let count = 0, head = 0, lo = camY[start], hi = lo;
+        members[count++] = start;
+        label[start] = 1;
+        while (head < count) {
+          const i = members[head++], x = i % GW, y = (i - x) / GW;
+          if (camY[i] < lo) lo = camY[i];
+          if (camY[i] > hi) hi = camY[i];
+          for (let yy = Math.max(0, y - 2); yy <= y + 2 && yy < GH; yy++) {
+            for (let xx = Math.max(0, x - 2); xx <= x + 2 && xx < GW; xx++) {
+              const j = yy * GW + xx;
+              if (!label[j] && g[j] >= minV) {
+                label[j] = 1;
+                members[count++] = j;
+              }
+            }
+          }
+        }
+        if (count < 4) continue; // bruit isolé
+        const H = hi - lo;
+        // un quart de l'image qui bouge d'un bloc : c'est la projection, pas un joueur
+        if (count < N * 0.25 && H > bodyRef) bodyRef = H;
+        if (H < Math.max(CH * 0.2, bodyRef * 0.6)) {
+          for (let k = 0; k < count; k++) handMask[members[k]] = 1;
+          continue;
+        }
+        // axe du corps : abscisse moyenne de la moitié basse (jambes et bassin), qu'un bras tendu ne décale pas
+        let sx = 0, n = 0;
+        for (let k = 0; k < count; k++) {
+          if (camY[members[k]] >= lo + H * 0.5) {
+            sx += camX[members[k]];
+            n++;
+          }
+        }
+        const axis = sx / n, reach = H * 0.22, legs = hi - H * 0.35;
+        for (let k = 0; k < count; k++) {
+          const i = members[k];
+          if (camY[i] < legs && Math.abs(camX[i] - axis) > reach) handMask[i] = 1;
+        }
+      }
+      this.handsFresh = true;
+      return handMask;
+    },
+    handMask,
+    handsFresh: false,
+
+    // Vue "mains seulement" du mouvement, avec la même interface (sample, forEachHit, gradient, grid, hit).
+    // Les effets déclarés avec `hands: true` la reçoivent à la place de la détection complète.
+    handsView() {
+      const mask = this.computeHands(), g = this.grid, hit = this.hit;
+      if (!hands) {
+        hands = Object.create(this);
+        hands.grid = new Float32Array(N);
+        hands.hit = new Uint8Array(N);
+      }
+      for (let i = 0; i < N; i++) {
+        hands.grid[i] = mask[i] ? g[i] : 0;
+        hands.hit[i] = mask[i] ? hit[i] : 0;
+      }
+      return hands;
+    },
 
     // Niveau d'activité (0..1) à une position normalisée.
     sample(nx, ny) {

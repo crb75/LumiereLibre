@@ -36,6 +36,7 @@
 
   // Registre des effets. Chaque effet : { id, name, desc, icon, colors:[a,b], surfaces?:['sol','mur'],
   // create(w, h, { surface }) -> { update(dt, motion), draw(ctx, w, h) } }. Sans `surfaces`, l'effet convient aux deux.
+  // Avec `hands: true`, update() ne reçoit que les mouvements des mains (voir motion.computeHands).
   FLP.effects = [];
   FLP.register = (effect) => FLP.effects.push(effect);
 
