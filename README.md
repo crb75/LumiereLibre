@@ -105,7 +105,9 @@ rejoint un autre joueur quand le premier s'immobilise. Il ne franchit pas la lig
 presque sans frottement, rebondit sur les bandes et part d'autant plus vite que le maillet le frappe fort.
 Après un but, l'engagement revient au camp qui a encaissé. La première équipe à 7 buts gagne la partie.
 Les mouvements tout près du palet, et le long du chemin qu'il vient de parcourir, sont ignorés : la caméra
-voit le palet projeté avec un peu de retard, et c'est lui qui entraînerait sinon le maillet.
+voit le palet projeté avec un peu de retard, et c'est lui qui entraînerait sinon le maillet. Il en va de
+même, sans la reconnaissance de pose, autour du maillet lui-même : son propre reflet le retenait sur place
+au lieu de le laisser rejoindre le joueur.
 
 ## Raquettes de lumière
 
