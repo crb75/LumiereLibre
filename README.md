@@ -74,11 +74,6 @@ cercle blanc entoure chaque main ou pied suivi (en pointillés s'il vient d'êtr
 rouge (pieds), et une ligne en bas de l'image dit ce qui commande le jeu : la reconnaissance de pose (avec le
 nombre de personnes vues) ou le mouvement seul (avec la raison).
 
-Pour bien voir plusieurs joueurs, l'image de la caméra est présentée au modèle en deux moitiés, gauche et
-droite, qui se recouvrent largement : chaque joueur y apparaît plus grand que dans l'image entière, et
-chaque moitié suit jusqu'à 2 personnes. Un joueur visible dans les deux moitiés n'est analysé que dans
-une seule. Dans l'aperçu caméra, ces moitiés sont encadrées en pointillés (jaune à gauche, violet à droite).
-
 Chaque main et chaque pied est suivi d'une analyse à la suivante : sa position est lissée (elle ne tremble
 pas au repos, sans prendre de retard dans les gestes rapides), elle est prolongée sur sa lancée entre deux
 analyses et pendant un tiers de seconde si le modèle la perd de vue, et tout le trajet parcouru depuis

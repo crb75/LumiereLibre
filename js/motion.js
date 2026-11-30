@@ -37,7 +37,7 @@
 
   // Reconnaissance de pose (MediaPipe, fourni dans vendor/mediapipe) : repère poignets et chevilles.
   const POSE_DIR = 'vendor/mediapipe/';
-  const MAX_POSES = 2; // personnes suivies dans chaque moitié d'image (voir tiles) : 4 au plus en tout
+  const MAX_POSES = 4;
   // points du squelette utilisés pour chaque main et chaque pied (gauche, droite)
   const PARTS = {
     hands: [[15, 17, 19], [16, 18, 20]], // poignet, auriculaire, index
@@ -50,18 +50,14 @@
   const plantMask = new Uint8Array(N); // pieds posés au sol (voir _plant)
   const planted = []; // pour chaque point de points[track] : est-ce un pied posé ?
   const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
-  const sides = []; // pour chaque point de points[track] : 0 = membre gauche de la personne, 1 = droit
   // Suivi de chaque main et de chaque pied d'une analyse à la suivante (voir _follow). Positions en cellules.
   // { x, y : position lissée ; dx, dy : dérivée lissée (filtre) ; vx, vy : vitesse ; t : dernier instant vu ;
-  //   px, py, pt : dernière position peinte et son instant ; hist, planted : pieds posés ;
-  //   side : gauche ou droite ; ox, oy : centre du tronc de la personne à qui elle appartient }
+  //   px, py, pt : dernière position peinte et son instant ; hist, planted : pieds posés }
   const tracks = { hands: [], feet: [] };
   const cands = [], pairs = [];
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
   const VIS_NEW = 0.6, VIS_KEEP = 0.3; // visibilité pour apparaître, puis pour rester suivi (hystérésis)
-  const MERGE = 5; // deux mains à moins de 5 cellules l'une de l'autre n'en font qu'une
-  const GATE = 20; // au-delà de 20 cellules d'écart (un quart de l'image), ce n'est plus la même main
-  const SWAP = 40; // une main qui apparaît remplace un suivi perdu de vue à moins de 40 cellules
+  const GATE = 12; // au-delà de 12 cellules d'écart, ce n'est plus la même main
   const HOLD = 0.35; // durée (s) pendant laquelle une main perdue de vue reste suivie
   const COAST = 0.12; // prolongation à vitesse constante : la vitesse s'éteint en 0,12 s environ
   const RADIUS2 = 4.5; // carré du rayon (cellules) du disque allumé par une main ou un pied
@@ -74,43 +70,7 @@
   // distance de la position lissée, on ne la suit que mollement ; au-delà, le lissage se relâche (PULL)
   const NOISE = 2, PULL = 4;
   const alpha = (cut, dt) => 1 / (1 + 1 / (FLP.TAU * cut * dt));
-  let landers = null, poseNext = 0, poseLast = -1; // landers : un modèle de pose par moitié d'image
-  // Le modèle repère mal une personne petite dans l'image, et encore plus mal la deuxième. On lui
-  // présente donc l'image en deux moitiés, gauche et droite, qui se recouvrent largement : chaque
-  // joueur y est vu plus grand, et chaque moitié a son propre modèle, qui suit ses joueurs d'une
-  // image à la suivante. x0, w : bande de l'image caméra couverte (0..1), fixée par rebuild() autour
-  // de la zone projetée ; ax, aw : la même, arrondie au pixel ; people : personnes vues à la dernière analyse.
-  const TILE = 0.7; // largeur d'une moitié, en fraction de la bande utile
-  const tiles = [0, 1].map(() => ({ x0: 0, w: 1, ax: 0, aw: 1, canvas: null, ctx: null, people: [] }));
-  let aspect = 16 / 9; // largeur / hauteur de l'image caméra
-  let tileMid = 0.5; // une personne à gauche de cette abscisse appartient à la moitié gauche, sinon à la droite
-
-  // Range un squelette trouvé dans une moitié : points ramenés au repère de l'image entière, centre
-  // du tronc, et boîte englobant toute la personne (elle sert à la masquer dans l'autre moitié, et à
-  // reconnaître deux squelettes de la même personne).
-  function person(raw, ax, aw, aspect) {
-    const lm = [];
-    let score = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (let i = 0; i < raw.length; i++) {
-      const v = raw[i].visibility === undefined ? 1 : raw[i].visibility, x = ax + raw[i].x * aw, y = raw[i].y;
-      lm.push({ x, y, visibility: v });
-      score += v;
-      // la tête et le tronc toujours ; les bras et les jambes seulement là où on les voit
-      if (v < VIS_KEEP && i > 12 && i !== 23 && i !== 24) continue;
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (y < y0) y0 = y;
-      if (y > y1) y1 = y;
-    }
-    const px = (x1 - x0) * 0.08 + 0.01, py = (y1 - y0) * 0.08 + 0.01;
-    // taille : longueur du tronc (milieu des épaules -> milieu des hanches), en hauteurs d'image
-    const size = Math.hypot(((lm[11].x + lm[12].x - lm[23].x - lm[24].x) / 2) * aspect, (lm[11].y + lm[12].y - lm[23].y - lm[24].y) / 2);
-    return {
-      lm, score, size, x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py,
-      cx: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4, cy: (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4,
-    };
-  }
-
+  let landmarker = null, poseNext = 0, poseLast = -1;
   let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
   let limbKind = null;
   let limb = null; // vue "mains ou pieds" renvoyée par limbs()
@@ -219,17 +179,6 @@
       inv.set([e - f * h, c * h - b, b * f - c * e, f * g - d, a - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d]);
       invSign = inv[0] * a + inv[1] * d + inv[2] * g < 0 ? -1 : 1; // signe du déterminant
       tracks.hands.length = tracks.feet.length = 0;
-      // bande de l'image caméra présentée au modèle de pose : la zone projetée, élargie de 30 % de
-      // chaque côté pour garder en entier un joueur qui se tient au bord
-      let lo = Math.min(x0, x1, x2, x3), hi = Math.max(x0, x1, x2, x3);
-      const pad = (hi - lo) * 0.3;
-      lo = FLP.clamp(lo - pad, 0, 1);
-      hi = FLP.clamp(hi + pad, 0, 1);
-      if (hi - lo < 0.2) (lo = 0), (hi = 1);
-      tiles[0].w = tiles[1].w = (hi - lo) * TILE;
-      tiles[0].x0 = lo;
-      tiles[1].x0 = hi - tiles[1].w;
-      tileMid = (lo + hi) / 2;
       warm = 5;
     },
 
@@ -419,13 +368,10 @@
     points,
     planted,
     coasting,
-    sides,
-    tiles,
     skeletons: [], // squelettes de la dernière analyse (33 points chacun, repère de l'image caméra, 0..1)
     poseMs: 0, // durée de la dernière analyse (ms)
     poseHz: 0, // cadence des analyses (par seconde, lissée)
     poseStatus: 'off', // off | loading | ok | error
-    limbCount: 0, // mains (ou pieds) suivies à l'instant, y compris hors de l'image projetée
     poseCount: 0, // personnes vues par le modèle à la dernière analyse
     poseError: '',
 
@@ -443,23 +389,19 @@
         });
         const V = window.Vision;
         const files = await V.FilesetResolver.forVisionTasks(POSE_DIR + 'wasm');
-        const got = await fetch(POSE_DIR + 'pose_landmarker_full.task');
-        if (!got.ok) throw new Error('modèle introuvable dans ' + POSE_DIR);
-        const model = new Uint8Array(await got.arrayBuffer());
         const make = (delegate) =>
           V.PoseLandmarker.createFromOptions(files, {
-            baseOptions: { modelAssetBuffer: model.slice(), delegate },
+            baseOptions: { modelAssetPath: POSE_DIR + 'pose_landmarker_full.task', delegate },
             runningMode: 'VIDEO',
             numPoses: MAX_POSES,
             minPoseDetectionConfidence: 0.4,
             minPosePresenceConfidence: 0.4,
             minTrackingConfidence: 0.4,
           });
-        const pair = async (delegate) => [await make(delegate), await make(delegate)];
         try {
-          landers = await pair('GPU');
+          landmarker = await make('GPU');
         } catch (e) {
-          landers = await pair('CPU'); // pas d'accélération graphique : plus lent, mais ça marche
+          landmarker = await make('CPU'); // pas d'accélération graphique : plus lent, mais ça marche
         }
         this.poseStatus = 'ok';
       } catch (e) {
@@ -473,67 +415,21 @@
     // Analyse l'image caméra courante et met à jour le suivi des mains et des pieds.
     _detect() {
       const t0 = performance.now(), now = t0 / 1000;
-      const vw = video.videoWidth, vh = video.videoHeight;
-      if (!vw || !vh) return;
-      aspect = vw / vh;
+      let res;
       try {
-        for (let i = 0; i < 2; i++) {
-          const T = tiles[i], sw = FLP.clamp(Math.round(T.w * vw), 2, vw), sx = FLP.clamp(Math.round(T.x0 * vw), 0, vw - sw);
-          const k = Math.min(1, 960 / sw), cw = Math.round(sw * k), ch = Math.round(vh * k);
-          if (!T.canvas) {
-            T.canvas = document.createElement('canvas');
-            T.ctx = T.canvas.getContext('2d');
-          }
-          if (T.canvas.width !== cw || T.canvas.height !== ch) {
-            T.canvas.width = cw;
-            T.canvas.height = ch;
-          }
-          T.ax = sx / vw;
-          T.aw = sw / vw;
-          T.ctx.drawImage(video, sx, 0, sw, vh, 0, 0, cw, ch);
-          // Une personne visible dans les deux moitiés serait analysée deux fois, pour rien. On masque
-          // donc entièrement (rectangle noir) celles que l'autre moitié voit déjà et qui lui appartiennent.
-          T.ctx.fillStyle = '#000';
-          for (const q of tiles[1 - i].people) {
-            if ((q.cx < tileMid ? 0 : 1) === i) continue;
-            T.ctx.fillRect(((q.x0 - T.ax) / T.aw) * cw, q.y0 * ch, ((q.x1 - q.x0) / T.aw) * cw, (q.y1 - q.y0) * ch);
-          }
-          const res = landers[i].detectForVideo(T.canvas, performance.now());
-          T.people.length = 0;
-          for (const raw of res.landmarks || []) if (raw.length >= 33) T.people.push(person(raw, T.ax, T.aw, vw / vh));
-        }
+        res = landmarker.detectForVideo(video, t0);
       } catch (e) {
-        landers = null;
+        landmarker = null;
         this.poseError = e && e.message ? e.message : String(e);
         this.poseStatus = 'error';
         if (this.onStatus) this.onStatus(this.status);
         return;
       }
-      // Une même personne peut ressortir en double : vue par les deux moitiés (pas encore masquée), ou
-      // deux fois par le même modèle. Deux squelettes dont les troncs se superposent (centres à moins
-      // d'un demi-tronc l'un de l'autre) n'en font qu'un : on garde le mieux vu.
-      const list = [];
-      for (const T of tiles) {
-        for (const q of T.people) {
-          let dup = -1;
-          for (let j = 0; j < list.length; j++) {
-            const o = list[j];
-            // ... ou dont l'un est presque entièrement dans la boîte de l'autre
-            const ix = Math.min(o.x1, q.x1) - Math.max(o.x0, q.x0), iy = Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0);
-            const small = Math.min((o.x1 - o.x0) * (o.y1 - o.y0), (q.x1 - q.x0) * (q.y1 - q.y0));
-            const inside = ix > 0 && iy > 0 && ix * iy > 0.6 * small;
-            if (inside || Math.hypot(((o.cx - q.cx) * vw) / vh, o.cy - q.cy) < 0.5 * Math.max(o.size, q.size, 0.05)) dup = j;
-          }
-          if (dup < 0) list.push(q);
-          else if (q.score > list[dup].score) list[dup] = q;
-        }
-      }
+      const list = res.landmarks || [];
       for (const kind in PARTS) {
         cands.length = 0;
-        for (const who of list) {
-          const lm = who.lm;
-          for (let side = 0; side < 2; side++) {
-            const ids = PARTS[kind][side];
+        for (const lm of list) {
+          for (const ids of PARTS[kind]) {
             // moyenne des points de la main (ou du pied), pondérée par leur visibilité : un point qui
             // devient visible ou cesse de l'être ne fait pas sauter la position
             let x = 0, y = 0, n = 0, s = 0;
@@ -556,12 +452,12 @@
             if (S.flipH) u = 1 - u;
             if (S.flipV) v = 1 - v;
             // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
-            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, who, side });
+            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s });
           }
         }
-        this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
+        this._follow(tracks[kind], now, kind === 'feet');
       }
-      this.skeletons = list.map((q) => q.lm);
+      this.skeletons = list;
       this.poseCount = list.length;
       if (this.poseCount) unseen = 0;
       const end = performance.now();
@@ -584,17 +480,7 @@
     //  - Hystérésis : il faut être bien visible pour créer un suivi, beaucoup moins pour le prolonger.
     //  - La position est lissée par un filtre « One Euro » : fort au repos, léger en mouvement rapide.
     //  - Un suivi sans position reste en vie HOLD secondes (voir _limbs), le temps d'être retrouvé.
-    //  - cap : nombre maximal de suivis (deux par personne en vue).
-    _follow(list, now, isFeet, cap) {
-      // deux positions très proches (la même main vue deux fois, ou deux mains jointes) n'en font qu'une
-      for (let j = 1; j < cands.length; j++) {
-        for (let i = 0; i < j; i++) {
-          if (cands[i].used || Math.hypot(cands[i].x - cands[j].x, cands[i].y - cands[j].y) >= MERGE) continue;
-          if (cands[j].s > cands[i].s) cands[i].s = cands[j].s;
-          cands[j].used = true;
-          break;
-        }
-      }
+    _follow(list, now, isFeet) {
       pairs.length = 0;
       for (let i = 0; i < list.length; i++) {
         const tr = list[i], k = this._ahead(tr, now - tr.t);
@@ -621,39 +507,10 @@
         tr.vx += 0.6 * ((tr.x - ox) / dt - tr.vx);
         tr.vy += 0.6 * ((tr.y - oy) / dt - tr.vy);
         tr.t = now;
-        tr.side = c.side;
-        tr.ox = c.who.cx;
-        tr.oy = c.who.cy;
       }
       for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
       for (const c of cands) {
-        if (c.used || c.s < VIS_NEW) continue;
-        // Cette main n'a pu être rattachée à aucun suivi : elle a sauté trop loin (geste très rapide,
-        // image floue), ou le modèle l'a perdue un instant. Une main ne peut pas être à deux endroits :
-        // la nouvelle remplace donc un suivi perdu de vue, sinon le joueur aurait un moment une main
-        // en trop. De préférence la même main (même côté) de la même personne (tronc au même endroit),
-        // sinon le suivi perdu le plus proche, s'il n'est pas à l'autre bout de l'image.
-        const reach = 0.6 * Math.max(c.who.size, 0.05);
-        let lost = -1, ld = SWAP;
-        for (let i = 0; i < list.length; i++) {
-          const tr = list[i];
-          if (tr.t >= now) continue; // vu à cette analyse
-          const same = tr.side === c.side && Math.hypot((tr.ox - c.who.cx) * aspect, tr.oy - c.who.cy) < reach;
-          const d = same ? -1 : Math.hypot(tr.x - c.x, tr.y - c.y);
-          if (d < ld) {
-            ld = d;
-            lost = i;
-          }
-        }
-        if (lost >= 0) list.splice(lost, 1);
-        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, side: c.side, ox: c.who.cx, oy: c.who.cy });
-      }
-      // Jamais plus de deux mains par personne en vue. Quand une main saute trop loin pour être
-      // rattachée à son suivi, un nouveau suivi démarre : l'ancien, qui continuait sur sa lancée,
-      // ferait une main en trop. On retire donc d'abord ceux qui ne sont plus vus depuis le plus longtemps.
-      if (cap > 0 && list.length > cap) {
-        list.sort((p, q) => q.t - p.t);
-        list.length = cap;
+        if (!c.used && c.s >= VIS_NEW) list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false });
       }
       if (isFeet) for (const tr of list) if (tr.t === now) this._plant(tr, now);
     },
@@ -703,13 +560,13 @@
       if (kind !== limbKind) lg.fill(0); // on vient de passer des mains aux pieds, ou l'inverse
       limbKind = kind;
       if (S.pose && this.poseStatus === 'off') this.loadPose();
-      if (S.pose && landers) {
+      if (S.pose && landmarker) {
         if (newFrame && performance.now() >= poseNext) this._detect();
         unseen += dt;
       }
       // Le modèle ne voit personne (caméra trop à la verticale, joueur trop petit ou trop sombre) :
       // plutôt que de rendre le jeu injouable, on revient au tri du mouvement.
-      this.limbPose = !!(S.pose && landers && unseen < 1.5);
+      this.limbPose = !!(S.pose && landmarker && unseen < 1.5);
       if (!this.limbPose) {
         const mask = kind === 'hands' ? this.computeHands() : this.computeFeet(0.4);
         for (let i = 0; i < N; i++) {
@@ -731,12 +588,10 @@
       // perdue de vue un court instant continue sur sa lancée). Le disque balaie le trajet parcouru
       // depuis l'image précédente.
       const now = performance.now() / 1000, pts = points[kind];
-      pts.length = planted.length = coasting.length = sides.length = 0;
-      this.limbCount = 0;
+      pts.length = planted.length = coasting.length = 0;
       for (const tr of tracks[kind]) {
         const age = now - tr.t;
         if (age > HOLD) continue;
-        this.limbCount++;
         const k = this._ahead(tr, age), x = tr.x + tr.vx * k, y = tr.y + tr.vy * k;
         const fresh = now - tr.pt > 0.1; // pas peinte récemment : pas de trajet à balayer
         this._paint(fresh ? x : tr.px, fresh ? y : tr.py, x, y, kind === 'feet' && tr.planted);
@@ -747,7 +602,6 @@
         pts.push(x / GW, y / GH);
         planted.push(kind === 'feet' && tr.planted);
         coasting.push(tr.t < poseLast);
-        sides.push(tr.side);
       }
       for (let i = 0; i < N; i++) limbMask[i] = lg[i] >= 0.5 ? 1 : 0;
     },

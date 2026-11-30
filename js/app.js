@@ -266,7 +266,7 @@
     });
     drawSkeletons(pw, ph);
     $('activity').textContent = M.status === 'ok' ? `Caméra : ${v.videoWidth} × ${v.videoHeight} · Activité : ${Math.round(M.activity * 100)} %` : '';
-    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue${M.track ? ` (${M.limbCount} ${M.track === 'feet' ? 'pieds' : 'mains'})` : ''}` + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
+    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
   }
 
@@ -281,14 +281,6 @@
   const visColor = (v) => (v >= 0.6 ? '#39ff14' : v >= 0.3 ? '#ffa94d' : '#ff5c5c');
   function drawSkeletons(pw, ph) {
     if (!S.pose || !M.track || M.poseStatus !== 'ok') return;
-    // les deux moitiés d'image présentées au modèle (elles se recouvrent) : gauche en jaune, droite en violet
-    pctx.lineWidth = 1;
-    pctx.setLineDash([4, 4]);
-    M.tiles.forEach((t, i) => {
-      pctx.strokeStyle = i ? '#b197fc' : '#ffd43b';
-      pctx.strokeRect(t.ax * pw + 1 + i, 1 + i, t.aw * pw - 2 - 2 * i, ph - 2 - 2 * i);
-    });
-    pctx.setLineDash([]);
     pctx.font = '600 10px system-ui, sans-serif';
     pctx.textAlign = 'left';
     pctx.textBaseline = 'middle';
@@ -402,7 +394,7 @@
         : M.poseStatus === 'error' ? `modèle de pose indisponible (${M.poseError})`
         : 'le modèle de pose ne voit personne';
       const text = M.limbPose
-        ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}, ${M.limbCount} ${what}, ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} analyses/s`
+        ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}, ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} analyses/s`
         : `Suivi des ${what} par le mouvement seul (${why})`;
       const fs = Math.max(14, Math.round(Math.min(W, H) * 0.028));
       ctx.font = `600 ${fs}px system-ui, sans-serif`;
@@ -425,12 +417,6 @@
         ctx.beginPath();
         ctx.arc(pts[k] * W, pts[k + 1] * H, Math.min(W, H) * 0.03, 0, Math.PI * 2);
         ctx.stroke();
-        // G ou D : main (ou pied) gauche ou droite de la personne, d'après le modèle
-        ctx.font = `700 ${Math.round(Math.min(W, H) * 0.03)}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillStyle = ctx.strokeStyle;
-        ctx.fillText(M.sides[k >> 1] ? 'D' : 'G', pts[k] * W, pts[k + 1] * H - Math.min(W, H) * 0.035);
       }
       ctx.setLineDash([]);
     }
