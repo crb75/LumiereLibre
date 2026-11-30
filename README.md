@@ -40,7 +40,8 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 ## Effets
 
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
-Air hockey, Briques de lumière (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
+Air hockey, Raquettes de lumière,
+Briques de lumière (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
 
 ## Sol ou mur
 
@@ -73,6 +74,17 @@ rejoint un autre joueur quand le premier s'immobilise. Il ne franchit pas la lig
 presque sans frottement, rebondit sur les bandes et part d'autant plus vite que le maillet le frappe fort.
 Après un but, l'engagement revient au camp qui a encaissé. La première équipe à 7 buts gagne la partie.
 Les mouvements tout près du palet sont ignorés, pour que le maillet ne soit pas attiré par le palet projeté.
+
+## Raquettes de lumière
+
+Deux camps, les Verts et les Roses, chacun avec une raquette qui glisse le long de son petit côté de l'image.
+La raquette suit le joueur qui bouge dans son camp (le tiers de l'image de son côté) ; s'ils sont plusieurs,
+elle reste avec celui qu'elle suit déjà. La balle rebondit sur les grands côtés et repart d'autant plus en
+biais qu'elle touche la raquette près de son extrémité. Elle accélère un peu à chaque renvoi. Une balle qui
+passe derrière une raquette donne un point à l'adversaire, puis repart du centre vers le camp qui vient de
+perdre le point. La première équipe à 7 points gagne. Un camp resté vide 5 secondes est joué par
+l'ordinateur (sa raquette pâlit) : on peut donc jouer seul. Comme à l'air hockey, les mouvements tout près
+de la balle sont ignorés.
 
 ## Briques de lumière
 
