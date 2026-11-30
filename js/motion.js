@@ -58,6 +58,7 @@
   const cands = [], pairs = [];
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
   const VIS_NEW = 0.6, VIS_KEEP = 0.3; // visibilité pour apparaître, puis pour rester suivi (hystérésis)
+  const MERGE = 5; // deux mains à moins de 5 cellules l'une de l'autre n'en font qu'une
   const GATE = 12; // au-delà de 12 cellules d'écart, ce n'est plus la même main
   const HOLD = 0.35; // durée (s) pendant laquelle une main perdue de vue reste suivie
   const COAST = 0.12; // prolongation à vitesse constante : la vitesse s'éteint en 0,12 s environ
@@ -83,7 +84,8 @@
   let tileMid = 0.5; // une personne à gauche de cette abscisse appartient à la moitié gauche, sinon à la droite
 
   // Range un squelette trouvé dans une moitié : points ramenés au repère de l'image entière, centre
-  // du tronc, et boîte englobant la tête et le tronc (elle sert à masquer la personne dans l'autre moitié).
+  // du tronc, et boîte englobant toute la personne (elle sert à la masquer dans l'autre moitié, et à
+  // reconnaître deux squelettes de la même personne).
   function person(raw, ax, aw, aspect) {
     const lm = [];
     let score = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -91,13 +93,14 @@
       const v = raw[i].visibility === undefined ? 1 : raw[i].visibility, x = ax + raw[i].x * aw, y = raw[i].y;
       lm.push({ x, y, visibility: v });
       score += v;
-      if (i > 12 && i !== 23 && i !== 24) continue; // ni les bras, ni les jambes
+      // la tête et le tronc toujours ; les bras et les jambes seulement là où on les voit
+      if (v < VIS_KEEP && i > 12 && i !== 23 && i !== 24) continue;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
     }
-    const px = (x1 - x0) * 0.2 + 0.01, py = (y1 - y0) * 0.2 + 0.01;
+    const px = (x1 - x0) * 0.08 + 0.01, py = (y1 - y0) * 0.08 + 0.01;
     // taille : longueur du tronc (milieu des épaules -> milieu des hanches), en hauteurs d'image
     const size = Math.hypot(((lm[11].x + lm[12].x - lm[23].x - lm[24].x) / 2) * aspect, (lm[11].y + lm[12].y - lm[23].y - lm[24].y) / 2);
     return {
@@ -419,6 +422,7 @@
     poseMs: 0, // durée de la dernière analyse (ms)
     poseHz: 0, // cadence des analyses (par seconde, lissée)
     poseStatus: 'off', // off | loading | ok | error
+    limbCount: 0, // mains (ou pieds) suivies à l'instant, y compris hors de l'image projetée
     poseCount: 0, // personnes vues par le modèle à la dernière analyse
     poseError: '',
 
@@ -485,7 +489,7 @@
           T.aw = sw / vw;
           T.ctx.drawImage(video, sx, 0, sw, vh, 0, 0, cw, ch);
           // Une personne visible dans les deux moitiés serait analysée deux fois, pour rien. On masque
-          // donc (tête et tronc en noir) celles que l'autre moitié voit déjà et qui lui appartiennent.
+          // donc entièrement (rectangle noir) celles que l'autre moitié voit déjà et qui lui appartiennent.
           T.ctx.fillStyle = '#000';
           for (const q of tiles[1 - i].people) {
             if ((q.cx < tileMid ? 0 : 1) === i) continue;
@@ -511,7 +515,11 @@
           let dup = -1;
           for (let j = 0; j < list.length; j++) {
             const o = list[j];
-            if (Math.hypot(((o.cx - q.cx) * vw) / vh, o.cy - q.cy) < 0.5 * Math.max(o.size, q.size, 0.05)) dup = j;
+            // ... ou dont l'un est presque entièrement dans la boîte de l'autre
+            const ix = Math.min(o.x1, q.x1) - Math.max(o.x0, q.x0), iy = Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0);
+            const small = Math.min((o.x1 - o.x0) * (o.y1 - o.y0), (q.x1 - q.x0) * (q.y1 - q.y0));
+            const inside = ix > 0 && iy > 0 && ix * iy > 0.6 * small;
+            if (inside || Math.hypot(((o.cx - q.cx) * vw) / vh, o.cy - q.cy) < 0.5 * Math.max(o.size, q.size, 0.05)) dup = j;
           }
           if (dup < 0) list.push(q);
           else if (q.score > list[dup].score) list[dup] = q;
@@ -575,10 +583,10 @@
     //  - Un suivi sans position reste en vie HOLD secondes (voir _limbs), le temps d'être retrouvé.
     //  - cap : nombre maximal de suivis (deux par personne en vue).
     _follow(list, now, isFeet, cap) {
-      // deux positions presque confondues (la même main vue par les deux moitiés d'image) n'en font qu'une
+      // deux positions très proches (la même main vue deux fois, ou deux mains jointes) n'en font qu'une
       for (let j = 1; j < cands.length; j++) {
         for (let i = 0; i < j; i++) {
-          if (cands[i].used || Math.hypot(cands[i].x - cands[j].x, cands[i].y - cands[j].y) >= 3) continue;
+          if (cands[i].used || Math.hypot(cands[i].x - cands[j].x, cands[i].y - cands[j].y) >= MERGE) continue;
           if (cands[j].s > cands[i].s) cands[i].s = cands[j].s;
           cands[j].used = true;
           break;
@@ -711,9 +719,11 @@
       // depuis l'image précédente.
       const now = performance.now() / 1000, pts = points[kind];
       pts.length = planted.length = coasting.length = 0;
+      this.limbCount = 0;
       for (const tr of tracks[kind]) {
         const age = now - tr.t;
         if (age > HOLD) continue;
+        this.limbCount++;
         const k = this._ahead(tr, age), x = tr.x + tr.vx * k, y = tr.y + tr.vy * k;
         const fresh = now - tr.pt > 0.1; // pas peinte récemment : pas de trajet à balayer
         this._paint(fresh ? x : tr.px, fresh ? y : tr.py, x, y, kind === 'feet' && tr.planted);

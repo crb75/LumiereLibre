@@ -67,8 +67,9 @@ agit là où la caméra le voit sur l'image projetée, qu'il bouge ou non, et la
 plus être prise pour un joueur. Le modèle se charge au premier jeu lancé (une vingtaine de Mo, lus sur le
 disque) ; son état est indiqué dans **Caméra & calibration**, avec la durée et la cadence des analyses.
 Pendant un jeu, l'aperçu caméra de ce panneau montre le squelette vu par le modèle : vert pour les points
-bien visibles, orange pour les douteux, rouge pour ceux qu'il devine, et le pourcentage de confiance sur
-les poignets et les chevilles. Avec l'affichage de la détection (`D`), un
+bien visibles, orange pour les douteux, rouge pour ceux qu'il devine. Chaque main et chaque pied y est un
+seul point, plus gros, placé là où le jeu le situe, avec son pourcentage de confiance (en rouge, le jeu
+l'ignore). Avec l'affichage de la détection (`D`), un
 cercle blanc entoure chaque main ou pied suivi (en pointillés s'il vient d'être perdu de vue), les cellules actives sont en bleu clair (mains) ou en
 rouge (pieds), et une ligne en bas de l'image dit ce qui commande le jeu : la reconnaissance de pose (avec le
 nombre de personnes vues) ou le mouvement seul (avec la raison).

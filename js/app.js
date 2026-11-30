@@ -266,15 +266,17 @@
     });
     drawSkeletons(pw, ph);
     $('activity').textContent = M.status === 'ok' ? `Caméra : ${v.videoWidth} × ${v.videoHeight} · Activité : ${Math.round(M.activity * 100)} %` : '';
-    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
+    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue${M.track ? ` (${M.limbCount} ${M.track === 'feet' ? 'pieds' : 'mains'})` : ''}` + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
   }
 
   // Squelettes vus par la reconnaissance de pose, sur l'aperçu caméra. La couleur dit la confiance du
-  // modèle dans chaque point : vert = bien visible, orange = douteux, rouge = deviné. Le pourcentage
-  // est celui des poignets et des chevilles, d'où viennent les mains et les pieds suivis.
-  const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28],
-    [15, 17], [15, 19], [17, 19], [16, 18], [16, 20], [18, 20], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
+  // modèle dans chaque point : vert = bien visible, orange = douteux, rouge = deviné.
+  // Le modèle donne plusieurs points par main (poignet, base de l'index, de l'auriculaire, pouce) et
+  // par pied (cheville, talon, pointe), de confiances inégales. On n'en montre qu'un, plus gros : la
+  // position que le jeu retient (voir motion._detect), avec la confiance du meilleur de ses points.
+  const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+  const ENDS = [[15, 17, 19], [16, 18, 20], [27, 29, 31], [28, 30, 32]];
   const visOf = (p) => (p.visibility === undefined ? 1 : p.visibility);
   const visColor = (v) => (v >= 0.6 ? '#39ff14' : v >= 0.3 ? '#ffa94d' : '#ff5c5c');
   function drawSkeletons(pw, ph) {
@@ -287,11 +289,11 @@
       pctx.strokeRect(t.ax * pw + 1 + i, 1 + i, t.aw * pw - 2 - 2 * i, ph - 2 - 2 * i);
     });
     pctx.setLineDash([]);
-    pctx.lineWidth = 2;
     pctx.font = '600 10px system-ui, sans-serif';
     pctx.textAlign = 'left';
     pctx.textBaseline = 'middle';
     for (const lm of M.skeletons) {
+      pctx.lineWidth = 2;
       for (const [a, b] of BONES) {
         if (!lm[a] || !lm[b]) continue;
         pctx.strokeStyle = visColor(Math.min(visOf(lm[a]), visOf(lm[b])));
@@ -300,20 +302,41 @@
         pctx.lineTo(lm[b].x * pw, lm[b].y * ph);
         pctx.stroke();
       }
-      for (let i = 0; i < lm.length; i++) {
-        if (i > 0 && i < 11) continue; // du visage, on ne garde que le nez
-        const v = visOf(lm[i]), x = lm[i].x * pw, y = lm[i].y * ph;
-        pctx.fillStyle = visColor(v);
+      for (const i of [0, 11, 12, 13, 14, 23, 24, 25, 26]) { // nez, épaules, coudes, hanches, genoux
+        if (!lm[i]) continue;
+        pctx.fillStyle = visColor(visOf(lm[i]));
         pctx.beginPath();
-        pctx.arc(x, y, 2.5, 0, FLP.TAU);
+        pctx.arc(lm[i].x * pw, lm[i].y * ph, 2.5, 0, FLP.TAU);
         pctx.fill();
-        if (i === 15 || i === 16 || i === 27 || i === 28) {
-          const text = Math.round(v * 100) + ' %';
-          pctx.fillStyle = 'rgba(0,0,0,0.65)';
-          pctx.fillRect(x + 5, y - 6, pctx.measureText(text).width + 4, 12);
-          pctx.fillStyle = visColor(v);
-          pctx.fillText(text, x + 7, y + 0.5);
+      }
+      for (const ids of ENDS) {
+        // même calcul que le jeu : moyenne des points assez visibles, pondérée par leur visibilité
+        let x = 0, y = 0, n = 0, best = 0;
+        for (const id of ids) {
+          const v = lm[id] ? visOf(lm[id]) : 0;
+          if (v > best) best = v;
+          if (v < 0.3) continue;
+          x += lm[id].x * v;
+          y += lm[id].y * v;
+          n += v;
         }
+        if (n) (x /= n), (y /= n);
+        else if (lm[ids[0]]) (x = lm[ids[0]].x), (y = lm[ids[0]].y); // trop peu visible : ignoré par le jeu
+        else continue;
+        x *= pw;
+        y *= ph;
+        pctx.fillStyle = visColor(best);
+        pctx.strokeStyle = '#000';
+        pctx.lineWidth = 1;
+        pctx.beginPath();
+        pctx.arc(x, y, 4.5, 0, FLP.TAU);
+        pctx.fill();
+        pctx.stroke();
+        const text = Math.round(best * 100) + ' %';
+        pctx.fillStyle = 'rgba(0,0,0,0.65)';
+        pctx.fillRect(x + 7, y - 6, pctx.measureText(text).width + 4, 12);
+        pctx.fillStyle = visColor(best);
+        pctx.fillText(text, x + 9, y + 0.5);
       }
     }
   }
@@ -379,7 +402,7 @@
         : M.poseStatus === 'error' ? `modèle de pose indisponible (${M.poseError})`
         : 'le modèle de pose ne voit personne';
       const text = M.limbPose
-        ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}, ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} analyses/s`
+        ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}, ${M.limbCount} ${what}, ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} analyses/s`
         : `Suivi des ${what} par le mouvement seul (${why})`;
       const fs = Math.max(14, Math.round(Math.min(W, H) * 0.028));
       ctx.font = `600 ${fs}px system-ui, sans-serif`;
