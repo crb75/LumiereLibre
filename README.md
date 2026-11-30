@@ -40,7 +40,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 ## Effets
 
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
-Air hockey, Raquettes de lumière,
+Air hockey, Raquettes de lumière, Curling,
 Briques de lumière, Le chat et le sapin (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
 
 ## Sol ou mur
@@ -85,6 +85,21 @@ passe derrière une raquette donne un point à l'adversaire, puis repart du cent
 perdre le point. La première équipe à 7 points gagne. Un camp resté vide 5 secondes est joué par
 l'ordinateur (sa raquette pâlit) : on peut donc jouer seul. Comme à l'air hockey, les mouvements tout près
 de la balle sont ignorés.
+
+## Curling
+
+Un duel pour deux joueurs, le rouge et le jaune, qui lancent chacun 4 pierres par manche, à tour de rôle,
+vers la maison (la cible) située à l'autre bout de la piste. La zone de lancer prend la couleur du joueur
+dont c'est le tour : on s'y place pour choisir la ligne, la pierre se met en face du joueur, puis part toute seule après un compte
+à rebours de 3 secondes (au bout de 6 secondes sans personne, elle part quand même). Tous les lancers ont à
+peu près la même force, trop faible pour atteindre la maison : il faut **balayer**, c'est-à-dire bouger dans
+la zone claire juste devant la pierre. Elle glisse alors plus loin, et dévie doucement du côté où l'on
+balaie. Balayer sans s'arrêter l'emmène au-delà du centre : tout l'art est de s'arrêter à temps. Les pierres
+se percutent et se chassent ; celle qui touche un bord ou dépasse le fond de la piste est retirée.
+Quand les 8 pierres sont jouées, le joueur dont une pierre est la plus proche du centre marque un point par
+pierre mieux placée que la meilleure pierre adverse (ces pierres sont entourées d'un cercle blanc pendant
+le jeu). Le joueur qui marque commence la manche suivante, l'autre a donc la dernière pierre. La partie se
+joue en 3 manches.
 
 ## Briques de lumière
 
