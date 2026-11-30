@@ -215,10 +215,11 @@ démarre, puis l'aiguille des heures se met à tourner. Elle fait le tour du cad
 sauter par-dessus quand elle passe : un pied touché coûte une vie (3 vies), suivie de 2 secondes d'immunité
 pendant lesquelles les aiguilles clignotent.
 
-Au bout de 20 secondes arrive l'aiguille des minutes, puis à 40 secondes celle des secondes. Chacune apparaît
-décalée par rapport aux autres, d'abord en pointillés pendant 3 secondes, sans danger, le temps de la
-repérer. Les trois tournent à la même vitesse. À partir d'une minute, elles accélèrent ensemble, jusqu'à
-deux fois et demie la vitesse du départ (un tour en 8 secondes).
+L'aiguille des minutes arrive quand celle des heures a fini son premier tour, celle des secondes au tour
+suivant. Les trois tournent à la même vitesse et partagent le cadran en trois parts égales, à un tiers de
+tour l'une de l'autre. Une nouvelle aiguille apparaît d'abord en pointillés, sans danger, le temps de la
+repérer. À chaque nouveau tour de l'aiguille des heures, toutes vont 10 % plus vite, jusqu'à deux fois et
+demie la vitesse du départ (un tour en 8 secondes).
 
 Le score est le temps tenu, affiché dans le guichet du cadran. Le temps ne compte que tant qu'il y a
 quelqu'un sur la montre ; la partie est abandonnée après 15 secondes sans personne.

@@ -1,19 +1,20 @@
 // La montre : un grand cadran rond sert de tapis de jeu. L'aiguille des heures en fait le tour
 // en LAP secondes : il faut sauter par-dessus quand elle passe, sinon on perd une vie.
-// L'aiguille des minutes puis celle des secondes s'ajoutent, décalées, et toutes accélèrent ensemble.
+// L'aiguille des minutes puis celle des secondes s'ajoutent, à un tiers de tour l'une de l'autre,
+// et toutes accélèrent ensemble à chaque tour de l'aiguille des heures.
 // Seuls les pieds posés comptent (voir motion.limbs et motion._plant) : on peut enjamber une aiguille.
 (function () {
   const FLP = window.FLP;
   const LIVES = 3, PAUSE = 8, COUNT = 3, INVULN = 2;
   const LAP = 20; // secondes pour un tour de cadran au départ
-  const GHOST = 3; // une nouvelle aiguille clignote ce temps-là avant de compter
-  const SPEED_UP_AT = 60, SPEED_UP_OVER = 60, KMAX = 2.5; // à partir de quand, et à quel rythme, tout accélère
-  // at : instant d'arrivée ; offset : décalage (en tours) par rapport à l'aiguille des heures ;
+  const GHOST = 0.15; // une nouvelle aiguille reste en pointillés, sans danger, pendant cette fraction de tour
+  const FASTER = 1.1, KMAX = 2.5; // à chaque tour de l'aiguille des heures, tout va 10 % plus vite, jusqu'à KMAX
+  // at : tour de l'aiguille des heures au début duquel elle arrive ; offset : décalage (en tours) par rapport à l'aiguille des heures ;
   // ratio : vitesse par rapport à elle ; len, wid : longueur et demi-largeur, en rayons du cadran
   const HANDS = [
     { name: 'heures', at: 0, offset: 0, ratio: 1, len: 0.9, wid: 0.045, color: '#1c2b4a' },
-    { name: 'minutes', at: 20, offset: 0.42, ratio: 1, len: 0.95, wid: 0.03, color: '#1c2b4a' },
-    { name: 'secondes', at: 40, offset: 0.71, ratio: 1, len: 0.98, wid: 0.014, color: '#e03131' },
+    { name: 'minutes', at: 1, offset: 1 / 3, ratio: 1, len: 0.95, wid: 0.03, color: '#1c2b4a' },
+    { name: 'secondes', at: 2, offset: 2 / 3, ratio: 1, len: 0.98, wid: 0.014, color: '#e03131' },
   ];
 
   FLP.register({
@@ -31,12 +32,12 @@
       let phase = 'wait', count = COUNT, t = 0, turn = 0, lives = LIVES, best = 0, last = 0;
       let inv = 0, pause = 0, time = 0, away = 0, tick = 0;
       const pts = []; // cellules "pied posé" de l'image courante : x, y
-      let judging = true;
+      let judging = true, faster = 0;
 
-      const K = () => 1 + FLP.clamp((t - SPEED_UP_AT) / SPEED_UP_OVER, 0, KMAX - 1);
+      const K = () => Math.min(KMAX, FASTER ** Math.floor(turn)); // turn : tours faits par l'aiguille des heures
       const angle = (hd) => (turn * hd.ratio + hd.offset) * FLP.TAU; // 0 = midi, sens des aiguilles
-      const present = (hd) => t >= hd.at;
-      const solid = (hd) => t >= hd.at + (hd.at ? GHOST : 0);
+      const present = (hd) => turn >= hd.at;
+      const solid = (hd) => turn >= hd.at + (hd.at ? GHOST : 0);
 
       function reset() {
         phase = 'wait';
@@ -140,10 +141,15 @@
             if (away > 15) reset();
             return;
           }
-          const was = t;
+          const lap = Math.floor(turn);
           t += dt;
           turn += (dt * K()) / LAP;
-          for (const hd of HANDS) if (hd.at && was < hd.at && t >= hd.at) FLP.sound.play(520, 0.3, 'triangle', 0.15, 1.5);
+          // nouveau tour de l'aiguille des heures : une aiguille de plus s'il en reste, et tout accélère
+          if (Math.floor(turn) > lap) {
+            faster = 2;
+            FLP.sound.play(520, 0.3, 'triangle', 0.15, 1.5);
+          }
+          if (faster > 0) faster -= dt;
           if ((tick += dt * K()) >= 1) {
             tick = 0;
             FLP.sound.play(1500, 0.02, 'square', 0.03);
@@ -241,6 +247,7 @@
           else {
             const next = HANDS.find((hd) => present(hd) && !solid(hd));
             if (next) say(`Aiguille des ${next.name} !`, cy - R * 0.18, 0.055);
+            else if (faster > 0 && K() < KMAX) say('Plus vite !', cy - R * 0.18, 0.055);
             if (!judging) say('Sans reconnaissance de pose, les chocs ne sont pas comptés', h - S * 0.05, 0.032);
           }
         },
