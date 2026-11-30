@@ -136,70 +136,147 @@
         eyes(ctx, x, cy - R * 0.2, R * 0.32, R * 0.1, hit);
       }
 
-      // T-rex : grosse tête verte, arcades menaçantes, rangée de dents.
+      // T-rex de profil, tourné vers la droite : crâne massif, arcade au-dessus de l'œil, long museau,
+      // mâchoire entrouverte sur des dents inégales, peau olive plus claire sous la gorge.
       function drawTrex(ctx, x, cy, hit) {
-        const green = hit ? '#d8f5a2' : '#5c940d', dark = '#3d6b0a';
-        ctx.fillStyle = green;
+        const X = (k) => x + k * R, Y = (k) => cy + k * R;
+        const path = (pts) => {
+          ctx.beginPath();
+          ctx.moveTo(X(pts[0]), Y(pts[1]));
+          for (let i = 2; i < pts.length; i += 2) ctx.lineTo(X(pts[i]), Y(pts[i + 1]));
+          ctx.closePath();
+        };
+        const skin = ctx.createLinearGradient(0, Y(-0.9), 0, Y(0.7));
+        skin.addColorStop(0, hit ? '#a8b072' : '#4d5a2b');
+        skin.addColorStop(0.55, hit ? '#c3c98f' : '#6f7d3c');
+        skin.addColorStop(1, hit ? '#e6e2bd' : '#b3ad78');
+        const dark = 'rgba(38,46,20,0.55)';
+        ctx.lineJoin = 'round';
+
+        // cou, qui sort du trou
+        ctx.fillStyle = skin;
         ctx.beginPath();
-        ctx.ellipse(x, cy - R * 0.1, R * 0.74, R * 0.66, 0, Math.PI, FLP.TAU);
-        ctx.lineTo(x + R * 0.74, cy + R * 2);
-        ctx.lineTo(x - R * 0.74, cy + R * 2);
+        ctx.moveTo(X(-0.78), Y(2));
+        ctx.quadraticCurveTo(X(-0.95), Y(0.4), X(-0.62), Y(-0.3));
+        ctx.lineTo(X(-0.05), Y(0.45));
+        ctx.quadraticCurveTo(X(0.2), Y(1.1), X(0.3), Y(2));
         ctx.closePath();
         ctx.fill();
-        // bosses au-dessus des yeux
-        for (const sx of [-1, 1]) {
-          ctx.beginPath();
-          ctx.arc(x + sx * R * 0.36, cy - R * 0.5, R * 0.26, 0, FLP.TAU);
-          ctx.fill();
-        }
-        // taches
-        ctx.fillStyle = dark;
-        for (const [dx, dy, r] of [[-0.5, 0.05, 0.07], [0.52, -0.02, 0.06], [0, -0.62, 0.06], [-0.2, 0.0, 0.04], [0.25, 0.08, 0.05]]) {
-          ctx.beginPath();
-          ctx.arc(x + dx * R, cy + dy * R, r * R, 0, FLP.TAU);
-          ctx.fill();
-        }
-        // gueule ouverte et dents
-        ctx.fillStyle = '#7a1c1c';
-        ctx.beginPath();
-        ctx.roundRect(x - R * 0.6, cy + R * 0.22, R * 1.2, R * 0.42, R * 0.12);
-        ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const tx = x - R * 0.6 + i * R * 0.2;
-          ctx.moveTo(tx, cy + R * 0.22);
-          ctx.lineTo(tx + R * 0.1, cy + R * 0.42);
-          ctx.lineTo(tx + R * 0.2, cy + R * 0.22);
-          ctx.moveTo(tx, cy + R * 0.64);
-          ctx.lineTo(tx + R * 0.1, cy + R * 0.48);
-          ctx.lineTo(tx + R * 0.2, cy + R * 0.64);
-        }
-        ctx.fill();
-        // naseaux
-        ctx.fillStyle = dark;
-        for (const sx of [-1, 1]) {
-          ctx.beginPath();
-          ctx.arc(x + sx * R * 0.14, cy + R * 0.08, R * 0.045, 0, FLP.TAU);
-          ctx.fill();
-        }
-        // yeux jaunes, sourcils froncés
-        if (!hit) {
-          ctx.fillStyle = '#ffe066';
-          for (const sx of [-1, 1]) {
-            ctx.beginPath();
-            ctx.arc(x + sx * R * 0.36, cy - R * 0.45, R * 0.15, 0, FLP.TAU);
-            ctx.fill();
-          }
-        }
-        eyes(ctx, x, cy - R * 0.45, R * 0.36, R * 0.07, hit);
+        // rayures sombres sur la nuque
         ctx.strokeStyle = dark;
-        ctx.lineWidth = R * 0.08;
+        ctx.lineWidth = R * 0.09;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        for (const sx of [-1, 1]) {
-          ctx.moveTo(x + sx * R * 0.56, cy - R * 0.72);
-          ctx.lineTo(x + sx * R * 0.2, cy - R * 0.56);
+        for (let i = 0; i < 4; i++) {
+          ctx.moveTo(X(-0.82 + i * 0.02), Y(0.35 + i * 0.3));
+          ctx.lineTo(X(-0.5 + i * 0.03), Y(0.5 + i * 0.3));
         }
+        ctx.stroke();
+
+        // intérieur de la gueule
+        ctx.fillStyle = '#5a1717';
+        path([-0.1, 0.0, 1.05, -0.1, 0.92, 0.36, -0.12, 0.14]);
+        ctx.fill();
+        ctx.fillStyle = '#b8505a'; // langue
+        ctx.beginPath();
+        ctx.ellipse(X(0.42), Y(0.2), R * 0.36, R * 0.07, 0.24, 0, FLP.TAU);
+        ctx.fill();
+
+        // mâchoire inférieure
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.moveTo(X(-0.55), Y(0.05));
+        ctx.lineTo(X(-0.1), Y(0.14));
+        ctx.lineTo(X(0.9), Y(0.38));
+        ctx.quadraticCurveTo(X(1.0), Y(0.48), X(0.86), Y(0.56));
+        ctx.lineTo(X(-0.15), Y(0.55));
+        ctx.quadraticCurveTo(X(-0.6), Y(0.5), X(-0.62), Y(0.1));
+        ctx.closePath();
+        ctx.fill();
+
+        // dents : coniques, de tailles inégales, ivoire
+        ctx.fillStyle = '#f1e9cc';
+        ctx.beginPath();
+        const up = [0.2, 0.15, 0.22, 0.13, 0.19, 0.16, 0.1, 0.14, 0.09];
+        up.forEach((len, i) => {
+          const k = 0.1 + i * 0.105, yy = -0.01 - (k + 0.1) * 0.087;
+          ctx.moveTo(X(k), Y(yy));
+          ctx.lineTo(X(k + 0.045), Y(yy + len));
+          ctx.lineTo(X(k + 0.09), Y(yy - 0.01));
+        });
+        const down = [0.1, 0.13, 0.09, 0.12, 0.1, 0.08, 0.11];
+        down.forEach((len, i) => {
+          const k = 0.12 + i * 0.11, yy = 0.14 + (k + 0.1) * 0.24;
+          ctx.moveTo(X(k), Y(yy + 0.02));
+          ctx.lineTo(X(k + 0.04), Y(yy - len));
+          ctx.lineTo(X(k + 0.08), Y(yy + 0.04));
+        });
+        ctx.fill();
+
+        // crâne et mâchoire supérieure
+        ctx.fillStyle = skin;
+        ctx.beginPath();
+        ctx.moveTo(X(-0.62), Y(0.12));
+        ctx.quadraticCurveTo(X(-0.82), Y(-0.45), X(-0.45), Y(-0.74));
+        ctx.quadraticCurveTo(X(-0.2), Y(-0.92), X(0.02), Y(-0.8)); // arcade sourcilière
+        ctx.quadraticCurveTo(X(0.18), Y(-0.6), X(0.4), Y(-0.6));
+        ctx.quadraticCurveTo(X(0.75), Y(-0.66), X(0.98), Y(-0.52)); // bosse du museau
+        ctx.quadraticCurveTo(X(1.16), Y(-0.38), X(1.1), Y(-0.14));
+        ctx.lineTo(X(1.05), Y(-0.1));
+        ctx.lineTo(X(-0.1), Y(0.0));
+        ctx.closePath();
+        ctx.fill();
+
+        // reliefs : creux derrière l'œil, plis de la commissure, narine
+        ctx.fillStyle = dark;
+        ctx.beginPath();
+        ctx.ellipse(X(-0.42), Y(-0.28), R * 0.13, R * 0.17, 0.3, 0, FLP.TAU);
+        ctx.ellipse(X(0.98), Y(-0.36), R * 0.055, R * 0.035, -0.5, 0, FLP.TAU);
+        ctx.fill();
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = R * 0.04;
+        ctx.beginPath();
+        ctx.moveTo(X(-0.1), Y(0.0));
+        ctx.quadraticCurveTo(X(-0.3), Y(0.02), X(-0.4), Y(0.14));
+        ctx.moveTo(X(-0.05), Y(-0.12));
+        ctx.lineTo(X(1.0), Y(-0.2)); // lèvre supérieure
+        ctx.stroke();
+        // écailles : quelques points sombres sur le museau et le crâne
+        ctx.beginPath();
+        for (const [dx, dy] of [[0.3, -0.45], [0.48, -0.38], [0.66, -0.47], [0.82, -0.36], [0.56, -0.26], [0.34, -0.28], [-0.22, -0.62], [-0.5, -0.52], [-0.56, -0.05], [0.2, 0.42], [0.5, 0.47]]) {
+          ctx.moveTo(X(dx) + R * 0.03, Y(dy));
+          ctx.arc(X(dx), Y(dy), R * 0.03, 0, FLP.TAU);
+        }
+        ctx.fill();
+
+        // œil : petit, ambré, pupille fendue, enfoncé sous l'arcade
+        const ex = X(-0.1), ey = Y(-0.5);
+        if (hit) {
+          ctx.strokeStyle = '#1b1210';
+          ctx.lineWidth = Math.max(2, R * 0.07);
+          const e = R * 0.09;
+          ctx.beginPath();
+          ctx.moveTo(ex - e, ey - e);
+          ctx.lineTo(ex + e, ey + e);
+          ctx.moveTo(ex + e, ey - e);
+          ctx.lineTo(ex - e, ey + e);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#e8a41c';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, R * 0.1, R * 0.08, 0, 0, FLP.TAU);
+          ctx.fill();
+          ctx.fillStyle = '#120b06';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, R * 0.025, R * 0.075, 0, 0, FLP.TAU);
+          ctx.fill();
+        }
+        // paupière lourde : l'arcade recouvre le haut de l'œil
+        ctx.strokeStyle = hit ? '#8d9560' : '#3a4520';
+        ctx.lineWidth = R * 0.07;
+        ctx.beginPath();
+        ctx.moveTo(X(-0.3), Y(-0.6));
+        ctx.quadraticCurveTo(X(-0.1), Y(-0.68), X(0.08), Y(-0.52));
         ctx.stroke();
       }
 
