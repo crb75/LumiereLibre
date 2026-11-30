@@ -1,7 +1,7 @@
-// La montre : un grand cadran rond sert de tapis de jeu. L'aiguille des heures en fait le tour
-// en LAP secondes : il faut sauter par-dessus quand elle passe, sinon on perd une vie.
-// L'aiguille des minutes puis celle des secondes s'ajoutent, à un tiers de tour l'une de l'autre,
-// et toutes accélèrent ensemble à chaque tour de l'aiguille des heures.
+// La montre : un grand cadran rond sert de tapis de jeu. Ses trois aiguilles, à un tiers de tour
+// l'une de l'autre, en font le tour en LAP secondes : il faut les enjamber quand elles passent,
+// sinon on perd une vie. Toutes accélèrent ensemble à chaque tour de l'aiguille des heures.
+// (Une aiguille peut aussi n'arriver qu'après quelques tours : voir `at` ci-dessous.)
 // Seuls les pieds posés comptent (voir motion.limbs et motion._plant) : on peut enjamber une aiguille.
 (function () {
   const FLP = window.FLP;
@@ -9,18 +9,18 @@
   const LAP = 15; // secondes pour un tour de cadran au départ
   const GHOST = 0.15; // une nouvelle aiguille reste en pointillés, sans danger, pendant cette fraction de tour
   const FASTER = 1.2, KMAX = 2.5; // à chaque tour de l'aiguille des heures, tout va 20 % plus vite, jusqu'à KMAX
-  // at : tour de l'aiguille des heures au début duquel elle arrive ; offset : décalage (en tours) par rapport à l'aiguille des heures ;
+  // at : tour de l'aiguille des heures au début duquel elle arrive (0 = dès le départ) ; offset : décalage (en tours) par rapport à l'aiguille des heures ;
   // ratio : vitesse par rapport à elle ; len, wid : longueur et demi-largeur, en rayons du cadran
   const HANDS = [
     { name: 'heures', at: 0, offset: 0, ratio: 1, len: 0.9, wid: 0.045, color: '#1c2b4a' },
-    { name: 'minutes', at: 1, offset: 1 / 3, ratio: 1, len: 0.95, wid: 0.03, color: '#1c2b4a' },
-    { name: 'secondes', at: 2, offset: 2 / 3, ratio: 1, len: 0.98, wid: 0.014, color: '#e03131' },
+    { name: 'minutes', at: 0, offset: 1 / 3, ratio: 1, len: 0.95, wid: 0.03, color: '#1c2b4a' },
+    { name: 'secondes', at: 0, offset: 2 / 3, ratio: 1, len: 0.98, wid: 0.014, color: '#e03131' },
   ];
 
   FLP.register({
     id: 'montre',
     name: 'La montre',
-    desc: 'Sautez par-dessus les aiguilles de la montre géante. Elles sont de plus en plus nombreuses et rapides !',
+    desc: 'Enjambez les trois aiguilles de la montre géante. Elles tournent de plus en plus vite !',
     icon: '⌚',
     colors: ['#f1e6c8', '#1c2b4a'],
     surfaces: ['sol'],
