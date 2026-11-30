@@ -35,8 +35,9 @@
 
       const ball = { a: L / 2, c: W / 2, va: 0, vc: 0, speed: V0 };
       const paddles = [0, 1].map((t) => ({
-        a: t ? L - PA : PA, c: W / 2, tc: W / 2, sc: 0, sw: 0, n: 0, idle: 0, glow: 0, flash: 0,
+        a: t ? L - PA : PA, c: W / 2, tc: W / 2, sc: 0, sw: 0, n: 0, idle: 0, glow: 0, flash: 0, trace: FLP.trace(),
       }));
+      let selfBlind = true;
       const trail = [], P = [];
       const score = [0, 0];
       let hold = SERVE, toward = Math.random() < 0.5 ? 0 : 1, pointT = 0, lastPoint = -1;
@@ -87,6 +88,8 @@
         if ((a - ball.a) ** 2 + (c - ball.c) ** 2 < IGNORE2) return;
         const p = a < ZONE ? paddles[0] : a > L - ZONE ? paddles[1] : null;
         if (!p) return;
+        // la raquette qui bouge est vue par la caméra : on ignore son propre reflet (voir FLP.trace)
+        if (selfBlind && p.trace.covers(a, c, TP * 2, HP * 1.15)) return;
         const k = Math.exp(-((c - p.c) ** 2) / SIGMA2) + 0.02;
         p.sc += c * k;
         p.sw += k;
@@ -94,7 +97,11 @@
       }
 
       function movePaddles(dt, motion) {
-        for (const p of paddles) p.sc = p.sw = p.n = 0;
+        for (const p of paddles) {
+          p.sc = p.sw = p.n = 0;
+          p.trace.add(p.a, p.c, time);
+        }
+        selfBlind = !motion.limbPose;
         motion.forEachHit(onHit);
         paddles.forEach((p, t) => {
           let lim = PADDLE_VMAX * dt;

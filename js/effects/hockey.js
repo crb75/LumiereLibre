@@ -33,9 +33,9 @@
       const mallets = [0, 1].map((t) => ({
         a: t ? L * 0.85 : L * 0.15, c: W / 2, va: 0, vc: 0, ta: t ? L * 0.85 : L * 0.15, tc: W / 2,
         min: t ? L / 2 + RM : M + RM, max: t ? L - M - RM : L / 2 - RM,
-        sa: 0, sc: 0, sw: 0, n: 0, glow: 0, seen: [],
+        sa: 0, sc: 0, sw: 0, n: 0, glow: 0, trace: FLP.trace(),
       }));
-      const OWN2 = (RM * 1.15) ** 2; // zone autour d'un maillet où l'on ne voit que son propre reflet
+      const OWN = RM * 1.15; // zone autour d'un maillet où l'on ne voit que son propre reflet
       let selfBlind = true;
       const trail = [], P = [];
       const seen = []; // positions du palet sur la dernière demi-seconde : a, c, instant
@@ -89,11 +89,9 @@
         // qui entraîne le maillet du camp qu'il traverse.
         for (let i = 0; i < seen.length; i += 3) if ((a - seen[i]) ** 2 + (c - seen[i + 1]) ** 2 < IGNORE2) return;
         const m = mallets[a < L / 2 ? 0 : 1];
-        // Même chose pour le maillet : dès qu'il bouge, la caméra le voit bouger, et ce reflet tout
-        // proche pesait bien plus lourd que le joueur plus loin. Le maillet restait alors collé sur
-        // place au lieu de rejoindre le joueur. (Inutile avec la reconnaissance de pose, qui ne
-        // voit pas la projection.)
-        if (selfBlind) for (let i = 0; i < m.seen.length; i += 3) if ((a - m.seen[i]) ** 2 + (c - m.seen[i + 1]) ** 2 < OWN2) return;
+        // Même chose pour le maillet tant qu'il bouge : son reflet le retiendrait (voir FLP.trace).
+        // Inutile avec la reconnaissance de pose, qui ne voit pas la projection.
+        if (selfBlind && m.trace.covers(a, c, OWN, OWN)) return;
         const k = Math.exp(-((a - m.a) ** 2 + (c - m.c) ** 2) / SIGMA2) + 0.02;
         m.sa += a * k;
         m.sc += c * k;
@@ -105,10 +103,7 @@
         for (const m of mallets) m.sa = m.sc = m.sw = m.n = 0;
         seen.push(puck.a, puck.c, time);
         selfBlind = !motion.limbPose;
-        for (const m of mallets) {
-          m.seen.push(m.a, m.c, time);
-          while (time - m.seen[2] > 0.5) m.seen.splice(0, 3);
-        }
+        for (const m of mallets) m.trace.add(m.a, m.c, time);
         while (time - seen[2] > 0.5) seen.splice(0, 3);
         motion.forEachHit(onHit);
         for (const m of mallets) {

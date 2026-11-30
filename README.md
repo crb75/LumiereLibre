@@ -82,6 +82,10 @@ partie la plus basse de chaque silhouette en mouvement ; pour les mains, ce qui 
 corps en mouvement, ou tout ce qui bouge quand le reste du corps est immobile. Dans ce mode, seul ce qui
 bouge est vu, et la caméra doit être tenue à l'endroit.
 
+Toujours dans ce mode, la caméra voit aussi bouger l'objet projeté qui suit le joueur (maillet, raquette,
+panier, patineur). Ce reflet est ignoré tant que l'objet se déplace, sans quoi il le retiendrait sur place.
+En contrepartie, un joueur placé exactement sur l'objet ne le fait repartir qu'après un court arrêt.
+
 ## Tape-taupes
 
 Des taupes sortent de leurs trous pendant 45 secondes : il faut les taper (du pied au sol, de la main au mur)
@@ -105,9 +109,7 @@ rejoint un autre joueur quand le premier s'immobilise. Il ne franchit pas la lig
 presque sans frottement, rebondit sur les bandes et part d'autant plus vite que le maillet le frappe fort.
 Après un but, l'engagement revient au camp qui a encaissé. La première équipe à 7 buts gagne la partie.
 Les mouvements tout près du palet, et le long du chemin qu'il vient de parcourir, sont ignorés : la caméra
-voit le palet projeté avec un peu de retard, et c'est lui qui entraînerait sinon le maillet. Il en va de
-même, sans la reconnaissance de pose, autour du maillet lui-même : son propre reflet le retenait sur place
-au lieu de le laisser rejoindre le joueur.
+voit le palet projeté avec un peu de retard, et c'est lui qui entraînerait sinon le maillet.
 
 ## Raquettes de lumière
 

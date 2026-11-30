@@ -55,7 +55,8 @@
       const lights = [];
       for (let i = 0; i < 26; i++) lights.push(Object.assign(inTree(), { ph: FLP.rand(FLP.TAU), hue: [48, 0, 200, 130][i % 4] }));
       const cat = { x: cx, y: top + TH * 0.5, dir: 1, target: null, goal: null, state: 'rest', t: 1.5, step: 0 };
-      const basket = { x: cx, tx: cx, vx: 0, dir: 1, step: 0, sx: 0, sw: 0, n: 0, bump: 0 };
+      const basket = { x: cx, tx: cx, vx: 0, dir: 1, step: 0, sx: 0, sw: 0, n: 0, bump: 0, trace: FLP.trace() };
+      let selfBlind = true;
       const falling = [], P = [], labels = [];
       let score = 0, best = 0, lives = LIVES, caught = 0, pause = 0, time = 0, hurt = 0;
 
@@ -143,6 +144,8 @@
         if (ny < ZONE) return;
         const x = nx * w, y = ny * h;
         for (const b of falling) if ((x - b.x) ** 2 + (y - b.y) ** 2 < IGNORE2) return;
+        // le panier et les souris qui bougent sont vus par la caméra : on ignore leur reflet (voir FLP.trace)
+        if (selfBlind && basket.trace.covers(x, y, BW / 2 + MS * 3.3, BH * 0.8)) return;
         const k = Math.exp(-((x - basket.x) ** 2) / SIGMA2) + 0.02;
         basket.sx += x * k;
         basket.sw += k;
@@ -151,6 +154,8 @@
 
       function moveBasket(dt, motion) {
         basket.sx = basket.sw = basket.n = 0;
+        basket.trace.add(basket.x, (RY + FY) / 2, time);
+        selfBlind = !motion.limbPose;
         motion.forEachHit(onHit);
         if (basket.n >= 2) basket.tx = basket.sx / basket.sw;
         const lim = BASKET_VMAX * dt;

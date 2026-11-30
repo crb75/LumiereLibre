@@ -41,6 +41,31 @@
   FLP.effects = [];
   FLP.register = (effect) => FLP.effects.push(effect);
 
+  // Trace d'un objet projeté qui suit un joueur (maillet, raquette, panier, patineur).
+  // Sans reconnaissance de pose, la caméra voit cet objet bouger sur l'image, avec un peu de retard,
+  // et ce "reflet" tout proche pèserait plus lourd que le joueur : l'objet se retiendrait lui-même.
+  // La trace mémorise ses positions récentes ; tant qu'il vient de bouger, l'effet ignore ce qui est
+  // vu là où il est passé. Immobile, il n'a pas de reflet : rien n'est ignoré, et il peut se
+  // recaler exactement sur le joueur.
+  FLP.trace = function (span = 0.4) {
+    const p = []; // x, y, instant
+    return {
+      moving: false,
+      add(x, y, t) {
+        p.push(x, y, t);
+        while (t - p[2] > span) p.splice(0, 3);
+        this.moving = false;
+        for (let i = 0; i < p.length && !this.moving; i += 3) this.moving = Math.abs(p[i] - x) > 2 || Math.abs(p[i + 1] - y) > 2;
+      },
+      // le point (x, y) est-il à moins de hw / hh d'une position récente ? (objet à l'arrêt : jamais)
+      covers(x, y, hw, hh) {
+        if (!this.moving) return false;
+        for (let i = 0; i < p.length; i += 3) if (Math.abs(x - p[i]) < hw && Math.abs(y - p[i + 1]) < hh) return true;
+        return false;
+      },
+    };
+  };
+
   // Petits sons synthétiques (aucun fichier audio nécessaire).
   FLP.sound = {
     ctx: null,

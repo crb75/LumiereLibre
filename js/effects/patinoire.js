@@ -35,7 +35,8 @@
       const SIGMA2 = (S * 0.22) ** 2; // portée dans laquelle le patineur « s'accroche » à son joueur
       const PHW = 0.45 * u, PHH = 1.1 * u; // zone de choc du joueur, un peu plus petite que le dessin
 
-      const player = { x: w * 0.25, y: h / 2, tx: w * 0.25, ty: h / 2, vx: 0, vy: 0, step: 0, sx: 0, sy: 0, sw: 0, n: 0 };
+      const player = { x: w * 0.25, y: h / 2, tx: w * 0.25, ty: h / 2, vx: 0, vy: 0, step: 0, sx: 0, sy: 0, sw: 0, n: 0, trace: FLP.trace() };
+      let selfBlind = true;
       const E = [], P = [];
       const scratches = [];
       for (let i = 0; i < 40; i++) scratches.push({ x: FLP.rand(w), y: FLP.rand(B, h - B), r: S * FLP.rand(0.05, 0.2), a0: FLP.rand(FLP.TAU), len: FLP.rand(0.5, 1.6) });
@@ -125,6 +126,8 @@
         const x = nx * w, y = ny * h;
         if (y < B || y > h - B) return;
         for (const e of E) if (Math.abs(x - e.x) < e.hw * 1.5 + u * 0.5 && Math.abs(y - e.y) < e.hh * 1.3 + u * 0.3) return;
+        // le patineur qui bouge est vu par la caméra : on ignore son propre reflet (voir FLP.trace)
+        if (selfBlind && player.trace.covers(x, y, u * 1.4, u * 1.9)) return;
         const k = Math.exp(-((x - player.x) ** 2 + (y - player.y) ** 2) / SIGMA2) + 0.005;
         player.sx += x * k;
         player.sy += y * k;
@@ -135,6 +138,8 @@
       function movePlayer(dt, motion) {
         const p = player;
         p.sx = p.sy = p.sw = p.n = 0;
+        p.trace.add(p.x, p.y, time);
+        selfBlind = !motion.limbPose;
         motion.forEachHit(onHit);
         if (p.n >= 2) {
           p.tx = p.sx / p.sw;
