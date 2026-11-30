@@ -6,7 +6,7 @@
 (function () {
   const FLP = window.FLP;
   const LIVES = 3, PAUSE = 8, COUNT = 3, INVULN = 2;
-  const LAP = 20; // secondes pour un tour de cadran au départ
+  const LAP = 15; // secondes pour un tour de cadran au départ
   const GHOST = 0.15; // une nouvelle aiguille reste en pointillés, sans danger, pendant cette fraction de tour
   const FASTER = 1.1, KMAX = 2.5; // à chaque tour de l'aiguille des heures, tout va 10 % plus vite, jusqu'à KMAX
   // at : tour de l'aiguille des heures au début duquel elle arrive ; offset : décalage (en tours) par rapport à l'aiguille des heures ;
