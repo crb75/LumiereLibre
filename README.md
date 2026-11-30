@@ -23,6 +23,11 @@ Chrome ou Edge recommandés.
    sur les quatre coins numérotés visibles dans l'aperçu caméra.
 5. Cochez **Afficher la détection** et réglez la **sensibilité** : seuls les joueurs doivent apparaître en vert.
 
+Le **format de la caméra** (16:9, 16:10 ou 4:3) se choisit dans le même panneau, pour l'accorder à celui de
+l'écran projeté ; le format réellement obtenu s'affiche sous l'aperçu. La plupart des webcams ont un capteur
+16:9 : les autres formats rognent les côtés de l'image. Après un changement de format, refaites la
+calibration des coins.
+
 Si les mouvements sont inversés (rétro-projection, caméra en face), utilisez les options **Miroir**.
 
 ## Raccourcis

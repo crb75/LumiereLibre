@@ -187,6 +187,15 @@
     $('selRotate').addEventListener('change', (e) => { S.rotateMin = Number(e.target.value); rotateTimer = 0; FLP.saveSettings(); });
     $('chkMire').addEventListener('change', (e) => { mire = e.target.checked; });
     $('chkDebug').addEventListener('change', (e) => { debug = e.target.checked; });
+    const showRatio = () => document.querySelectorAll('[data-ratio]').forEach((b) => b.classList.toggle('on', b.dataset.ratio === S.camRatio));
+    showRatio();
+    document.querySelectorAll('[data-ratio]').forEach((b) => b.addEventListener('click', () => {
+      if (S.camRatio === b.dataset.ratio) return;
+      S.camRatio = b.dataset.ratio;
+      FLP.saveSettings();
+      showRatio();
+      M.start(); // la caméra redémarre dans le nouveau format
+    }));
     $('selCam').addEventListener('change', (e) => { S.deviceId = e.target.value; FLP.saveSettings(); M.start(); });
     $('btnResetQuad').addEventListener('click', () => { S.quad = FLP.defaultQuad(); M.rebuild(); FLP.saveSettings(); });
     $('btnCloseSettings').addEventListener('click', () => setSettings(false));

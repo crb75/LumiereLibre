@@ -8,6 +8,7 @@
 
   const DEFAULTS = {
     deviceId: '',
+    camRatio: '16:9', // format demandé à la caméra : '16:9', '16:10' ou '4:3'
     quad: [[0, 0], [1, 0], [1, 1], [0, 1]], // coins de la zone projetée vus par la caméra (HG, HD, BD, BG)
     threshold: 28, // écart de luminosité (0-255) considéré comme un mouvement
     persist: 0.35, // durée (s) pendant laquelle une cellule reste active

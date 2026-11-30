@@ -134,10 +134,11 @@
         return this._setStatus('error');
       }
       try {
-        // Format large (16:9), comme l'écran projeté. La plupart des webcams ont un capteur 16:9 : en
-        // 4:3 elles rognent les côtés de l'image, et voient donc moins large que la projection.
-        // resizeMode 'none' : on veut un format natif de la caméra, pas une image rognée par le navigateur.
-        const videoC = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, resizeMode: 'none' };
+        // Format de l'image, au choix (réglage camRatio) pour l'accorder à celui de l'écran projeté.
+        // La plupart des webcams ont un capteur 16:9 : dans un autre format, l'image est rognée (sur
+        // les côtés en 4:3 et en 16:10), par la caméra ou par le navigateur, et voit donc moins large.
+        const ratio = { '16:10': 1.6, '4:3': 4 / 3 }[S.camRatio] || 16 / 9;
+        const videoC = { width: { ideal: 1280 }, height: { ideal: Math.round(1280 / ratio) }, aspectRatio: { ideal: ratio }, frameRate: { ideal: 30 } };
         if (S.deviceId) videoC.deviceId = { exact: S.deviceId };
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: videoC, audio: false });
