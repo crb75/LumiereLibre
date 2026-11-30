@@ -50,6 +50,7 @@
   const plantMask = new Uint8Array(N); // pieds posés au sol (voir _plant)
   const planted = []; // pour chaque point de points[track] : est-ce un pied posé ?
   const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
+  const sides = []; // pour chaque point de points[track] : 0 = membre gauche de la personne, 1 = droit
   // Suivi de chaque main et de chaque pied d'une analyse à la suivante (voir _follow). Positions en cellules.
   // { x, y : position lissée ; dx, dy : dérivée lissée (filtre) ; vx, vy : vitesse ; t : dernier instant vu ;
   //   px, py, pt : dernière position peinte et son instant ; hist, planted : pieds posés ;
@@ -59,7 +60,8 @@
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
   const VIS_NEW = 0.6, VIS_KEEP = 0.3; // visibilité pour apparaître, puis pour rester suivi (hystérésis)
   const MERGE = 5; // deux mains à moins de 5 cellules l'une de l'autre n'en font qu'une
-  const GATE = 12; // au-delà de 12 cellules d'écart, ce n'est plus la même main
+  const GATE = 20; // au-delà de 20 cellules d'écart (un quart de l'image), ce n'est plus la même main
+  const SWAP = 40; // une main qui apparaît remplace un suivi perdu de vue à moins de 40 cellules
   const HOLD = 0.35; // durée (s) pendant laquelle une main perdue de vue reste suivie
   const COAST = 0.12; // prolongation à vitesse constante : la vitesse s'éteint en 0,12 s environ
   const RADIUS2 = 4.5; // carré du rayon (cellules) du disque allumé par une main ou un pied
@@ -417,6 +419,7 @@
     points,
     planted,
     coasting,
+    sides,
     tiles,
     skeletons: [], // squelettes de la dernière analyse (33 points chacun, repère de l'image caméra, 0..1)
     poseMs: 0, // durée de la dernière analyse (ms)
@@ -625,14 +628,24 @@
       for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
       for (const c of cands) {
         if (c.used || c.s < VIS_NEW) continue;
-        // Cette main n'a pu être rattachée à aucun suivi (elle a sauté trop loin). Si un suivi perdu
-        // de vue était la même main (même côté) de la même personne (tronc au même endroit), il est
-        // remplacé : sinon la personne aurait un instant une main en trop.
+        // Cette main n'a pu être rattachée à aucun suivi : elle a sauté trop loin (geste très rapide,
+        // image floue), ou le modèle l'a perdue un instant. Une main ne peut pas être à deux endroits :
+        // la nouvelle remplace donc un suivi perdu de vue, sinon le joueur aurait un moment une main
+        // en trop. De préférence la même main (même côté) de la même personne (tronc au même endroit),
+        // sinon le suivi perdu le plus proche, s'il n'est pas à l'autre bout de l'image.
         const reach = 0.6 * Math.max(c.who.size, 0.05);
-        for (let i = list.length - 1; i >= 0; i--) {
+        let lost = -1, ld = SWAP;
+        for (let i = 0; i < list.length; i++) {
           const tr = list[i];
-          if (tr.t < now && tr.side === c.side && Math.hypot((tr.ox - c.who.cx) * aspect, tr.oy - c.who.cy) < reach) list.splice(i, 1);
+          if (tr.t >= now) continue; // vu à cette analyse
+          const same = tr.side === c.side && Math.hypot((tr.ox - c.who.cx) * aspect, tr.oy - c.who.cy) < reach;
+          const d = same ? -1 : Math.hypot(tr.x - c.x, tr.y - c.y);
+          if (d < ld) {
+            ld = d;
+            lost = i;
+          }
         }
+        if (lost >= 0) list.splice(lost, 1);
         list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, side: c.side, ox: c.who.cx, oy: c.who.cy });
       }
       // Jamais plus de deux mains par personne en vue. Quand une main saute trop loin pour être
@@ -718,7 +731,7 @@
       // perdue de vue un court instant continue sur sa lancée). Le disque balaie le trajet parcouru
       // depuis l'image précédente.
       const now = performance.now() / 1000, pts = points[kind];
-      pts.length = planted.length = coasting.length = 0;
+      pts.length = planted.length = coasting.length = sides.length = 0;
       this.limbCount = 0;
       for (const tr of tracks[kind]) {
         const age = now - tr.t;
@@ -734,6 +747,7 @@
         pts.push(x / GW, y / GH);
         planted.push(kind === 'feet' && tr.planted);
         coasting.push(tr.t < poseLast);
+        sides.push(tr.side);
       }
       for (let i = 0; i < N; i++) limbMask[i] = lg[i] >= 0.5 ? 1 : 0;
     },

@@ -425,6 +425,12 @@
         ctx.beginPath();
         ctx.arc(pts[k] * W, pts[k + 1] * H, Math.min(W, H) * 0.03, 0, Math.PI * 2);
         ctx.stroke();
+        // G ou D : main (ou pied) gauche ou droite de la personne, d'après le modèle
+        ctx.font = `700 ${Math.round(Math.min(W, H) * 0.03)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fillText(M.sides[k >> 1] ? 'D' : 'G', pts[k] * W, pts[k + 1] * H - Math.min(W, H) * 0.035);
       }
       ctx.setLineDash([]);
     }
