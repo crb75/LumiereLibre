@@ -2,6 +2,7 @@
 // il faut la franchir en sautant pour rejoindre l'autre bord sans poser le pied sur du rouge.
 // À chaque traversée réussie on repart dans l'autre sens, et les motifs se compliquent.
 // Comme pour la lave, seuls les pieds comptent (voir motion.limbs).
+// À plusieurs, on joue en équipe : la traversée n'est validée que lorsque tout le monde est arrivé.
 (function () {
   const FLP = window.FLP;
   const LIVES = 3, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
@@ -38,7 +39,7 @@
   FLP.register({
     id: 'dalles',
     name: 'Saute-dalles',
-    desc: 'Traversez le damier en sautant par-dessus les dalles rouges. Les motifs se compliquent !',
+    desc: 'Traversez le damier en sautant par-dessus les dalles rouges. Les motifs se compliquent ! Seul ou en équipe.',
     icon: '🟥',
     colors: ['#2f9e44', '#c92a2a'],
     surfaces: ['sol'],
@@ -59,10 +60,10 @@
       }
       let level = 1, lives = LIVES, best = 0, dir = 1; // dir = 1 : le joueur va de gauche à droite
       let phase = 'ready', timer = 0, armed = false, count = COUNT, k = -1, stepT = 0, pat = PATTERNS[0];
-      let left = false, inv = 0, pause = 0, time = 0, quiet = 0, globalChange = 0, mark = null;
+      let left = false, inv = 0, pause = 0, time = 0, quiet = 0, globalChange = 0, mark = null, waiting = false;
 
       const startCol = () => (dir > 0 ? 0 : cols - 1), goalCol = () => (dir > 0 ? cols - 1 : 0);
-      const stepDur = () => Math.max(GRACE + 0.45, 1.3 - 0.03 * (level - 1));
+      const stepDur = () => Math.max(GRACE + 0.1, 0.9 - 0.04 * (level - 1));
 
       function setCells() {
         const p = phase === 'run' && k >= 0 ? pat : null;
@@ -100,6 +101,7 @@
         armed = false;
         count = COUNT;
         k = -1;
+        waiting = false;
         // au-delà des dix motifs, on tire au sort parmi les plus difficiles
         pat = level <= PATTERNS.length ? PATTERNS[level - 1] : PATTERNS[2 + Math.floor(FLP.rand(PATTERNS.length - 2))];
         globalChange = time;
@@ -135,9 +137,10 @@
         ready();
       }
 
-      // Parcourt les cellules de détection actives : compte les pieds sur le rouge, à l'arrivée, au départ.
+      // Parcourt les cellules de détection actives : compte les pieds sur le rouge, à l'arrivée, au départ,
+      // et ceux qui sont encore ailleurs qu'à l'arrivée (`others` : les coéquipiers pas encore arrivés).
       function scan(motion) {
-        const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0 };
+        const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0, others: 0 };
         if (time - globalChange < GRACE) return out;
         const feet = motion.computeFeet();
         const g = motion.grid, gw = motion.gw, gh = motion.gh;
@@ -150,8 +153,12 @@
             const c = Math.min(cols - 1, Math.floor(fx)), r = Math.min(rows - 1, Math.floor(fy));
             const ux = fx - c, uy = fy - r; // position dans la dalle, de 0 à 1
             if (c === sc) out.start++;
-            if (!feet[y * gw + x]) continue; // haut du corps : ignoré
             const i = c * rows + r;
+            // Pied encore en chemin, posé ou en l'air. Sans la reconnaissance de pose, une dalle qui
+            // change de couleur passe pour un mouvement : on ne compte alors que le cœur des dalles stables.
+            if (c !== gc && (motion.limbPose || (time - since[i] > GRACE && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8)))
+              out.others++;
+            if (!feet[y * gw + x]) continue; // haut du corps, pied en l'air : ignoré
             // on ne compte que le cœur des dalles : un changement de couleur déborde un peu sur ses voisines
             if (state[i] === RED && time - since[i] > GRACE && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8) {
               out.red++;
@@ -220,7 +227,10 @@
           // L'arrivée ne compte que si l'on a vu quelqu'un quitter le départ après le signal :
           // traverser pendant le compte à rebours et attendre de l'autre côté ne marche pas.
           if (s.start >= 2) left = true;
-          if (s.goal >= 2 && left && timer > 1) arrived();
+          // À plusieurs, on attend que plus personne ne soit en chemin (ni resté au départ).
+          const there = s.goal >= 2 && left && timer > 1;
+          waiting = there && s.others >= 2;
+          if (there && !waiting) arrived();
         },
         draw(ctx) {
           ctx.fillStyle = '#0b2b14';
@@ -283,6 +293,11 @@
             ctx.lineWidth = S * 0.008;
             const from = dir > 0 ? 'gauche' : 'droit', to = dir > 0 ? 'droite' : 'gauche';
             outlined(ctx, armed ? `Traversez vers la ${to} sans toucher le rouge` : `Placez-vous sur le bord ${from}`, w / 2, h * 0.75);
+          }
+          if (waiting) {
+            ctx.lineWidth = S * 0.008;
+            ctx.font = `700 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
+            outlined(ctx, 'Tout le monde doit arriver !', w / 2, h * 0.12);
           }
           // niveau et vies, dans la colonne de départ (jamais rouge)
           const x = (startCol() + 0.5) * cw, fs = Math.min(cw * 0.26, S * 0.05);

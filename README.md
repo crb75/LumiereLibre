@@ -232,6 +232,12 @@ rouge. Une fois arrivé, on repart dans l'autre sens : la ligne vient alors de l
 départ et d'arrivée ne deviennent jamais rouges. Il faut partir après le signal : une traversée faite
 pendant le compte à rebours ne compte pas. Tant que personne n'est arrivé, le motif recommence.
 
+À plusieurs, on joue en équipe : la traversée n'est validée que lorsque **tout le monde** est arrivé, les
+deux pieds sur la colonne d'arrivée. Tant qu'un pied est vu ailleurs (un coéquipier encore en chemin ou
+resté au départ, mais aussi un spectateur debout sur l'image), le message « Tout le monde doit arriver ! »
+s'affiche et la ligne continue de passer. Les vies sont communes. Sans la reconnaissance de pose, seul un
+pied qui bouge est vu : un coéquipier immobile n'est pas attendu.
+
 Chaque traversée fait monter d'un niveau, avec un motif plus compliqué et un rythme un peu plus rapide :
 une ligne, deux lignes, une ligne épaisse de deux dalles, une diagonale, un chevron, une ligne croisée par
 une autre qui descend, deux lignes en tenaille, un damier qui clignote, puis une pluie de dalles isolées
