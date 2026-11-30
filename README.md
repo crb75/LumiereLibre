@@ -40,7 +40,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 ## Effets
 
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
-Air hockey (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
+Air hockey, Briques de lumière (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
 
 ## Sol ou mur
 
@@ -73,6 +73,17 @@ rejoint un autre joueur quand le premier s'immobilise. Il ne franchit pas la lig
 presque sans frottement, rebondit sur les bandes et part d'autant plus vite que le maillet le frappe fort.
 Après un but, l'engagement revient au camp qui a encaissé. La première équipe à 7 buts gagne la partie.
 Les mouvements tout près du palet sont ignorés, pour que le maillet ne soit pas attiré par le palet projeté.
+
+## Briques de lumière
+
+Des briques de quatre cases tombent dans un puits de 8 colonnes : une ligne entièrement remplie disparaît.
+Le puits n'est pas sensible au mouvement. On joue sur quatre grandes dalles placées autour : **Gauche** et
+**Droite** déplacent la brique d'une colonne (et répètent tant qu'on continue de bouger dessus), **Tourner**
+la fait pivoter, **Lâcher** la fait tomber d'un coup à l'endroit indiqué par son contour. Pour lâcher une
+seconde brique, il faut d'abord s'immobiliser ou quitter la dalle. On peut se répartir les dalles à plusieurs.
+Une, deux, trois ou quatre lignes d'un coup valent 100, 300, 500 ou 800 points, multipliés par le niveau ;
+le niveau monte toutes les 5 lignes et les briques tombent plus vite. La partie s'arrête quand la pile
+atteint le haut du puits.
 
 ## Le sol est de la lave
 
