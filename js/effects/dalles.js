@@ -1,0 +1,298 @@
+// Saute-dalles : le sol est un damier de dalles vertes. Une ligne de dalles rouges le traverse,
+// il faut la franchir en sautant pour rejoindre l'autre bord sans poser le pied sur du rouge.
+// À chaque traversée réussie on repart dans l'autre sens, et les motifs se compliquent.
+// Comme pour la lave, seuls les pieds comptent (voir motion.computeFeet).
+(function () {
+  const FLP = window.FLP;
+  const LIVES = 3, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
+  const GREEN = 0, WARN = 1, RED = 2;
+
+  // Motifs, dans l'ordre des niveaux. f : colonne comptée depuis l'arrivée (la ligne part de
+  // l'arrivée et vient à la rencontre du joueur), r : rangée, k : numéro du pas, n : nombre de
+  // colonnes jouables. `period` : nombre de pas avant que le motif recommence.
+  const hash = (f, r, q) => {
+    const v = Math.sin(f * 12.9898 + r * 78.233 + q * 37.719) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const PATTERNS = [
+    { name: 'Une ligne', period: (n) => n + 1, at: (f, r, k) => (f === k ? RED : GREEN) },
+    { name: 'Une ligne', period: (n) => n + 1, at: (f, r, k) => (f === k ? RED : GREEN) },
+    { name: 'Deux lignes', period: (n) => n + 5, at: (f, r, k) => (f === k || f === k - 4 ? RED : GREEN) },
+    { name: 'Ligne épaisse', period: (n) => n + 2, at: (f, r, k) => (f === k || f === k - 1 ? RED : GREEN) },
+    { name: 'Diagonale', period: (n, rows) => n + rows, at: (f, r, k) => (f === k - r ? RED : GREEN) },
+    {
+      name: 'Chevron', period: (n, rows) => n + rows / 2 + 1,
+      at: (f, r, k, n, rows) => (f === k - Math.abs(r - Math.floor((rows - 1) / 2)) ? RED : GREEN),
+    },
+    { name: 'Croisement', period: (n) => n + 1, at: (f, r, k, n, rows) => (f === k || r === k % rows ? RED : GREEN) },
+    { name: 'Tenaille', period: (n) => n + 1, at: (f, r, k, n) => (f === k || f === n - 1 - k ? RED : GREEN) },
+    { name: 'Damier', period: (n) => n + 3, at: (f, r, k) => (f <= k && f >= k - 2 && (f + r + k) % 2 === 0 ? RED : GREEN) },
+    {
+      // des dalles isolées s'allument en plus de la ligne : orange un pas avant de devenir rouges
+      name: 'Pluie', period: (n) => n + 1,
+      at: (f, r, k) => (f === k ? RED : hash(f, r, Math.floor(k / 2)) < 0.14 ? (k % 2 ? RED : WARN) : GREEN),
+    },
+  ];
+
+  FLP.register({
+    id: 'dalles',
+    name: 'Saute-dalles',
+    desc: 'Traversez le damier en sautant par-dessus les dalles rouges. Les motifs se compliquent !',
+    icon: '🟥',
+    colors: ['#2f9e44', '#c92a2a'],
+    surfaces: ['sol'],
+    create(w, h) {
+      const S = Math.min(w, h);
+      const cols = Math.max(6, Math.round(w / (S / 6))), rows = Math.max(3, Math.round(h / (w / cols)));
+      const cw = w / cols, ch = h / rows, n = cols - 2;
+      // Une dalle qui change de couleur est vue par la caméra comme un mouvement : on ignore donc
+      // ce qui s'y passe pendant un instant (le temps que la détection retombe).
+      const GRACE = 0.3 + FLP.settings.persist;
+      const state = [], since = [], release = [];
+      for (let i = 0; i < cols * rows; i++) {
+        state.push(GREEN);
+        since.push(0);
+        release.push(0);
+      }
+      let level = 1, lives = LIVES, best = 0, dir = 1; // dir = 1 : le joueur va de gauche à droite
+      let phase = 'ready', timer = 0, armed = false, count = COUNT, k = -1, stepT = 0, pat = PATTERNS[0];
+      let left = false, inv = 0, pause = 0, time = 0, quiet = 0, globalChange = 0, mark = null;
+
+      const startCol = () => (dir > 0 ? 0 : cols - 1), goalCol = () => (dir > 0 ? cols - 1 : 0);
+      const stepDur = () => Math.max(GRACE + 0.45, 1.3 - 0.03 * (level - 1));
+
+      function setCells() {
+        const p = phase === 'run' && k >= 0 ? pat : null;
+        for (let c = 0; c < cols; c++)
+          for (let r = 0; r < rows; r++) {
+            // les colonnes de départ et d'arrivée restent toujours vertes
+            const f = dir > 0 ? cols - 2 - c : c - 1;
+            const v = p && c > 0 && c < cols - 1 ? p.at(f, r, k, n, rows) : GREEN;
+            const i = c * rows + r;
+            if (state[i] === v) release[i] = 0;
+            else if (p && state[i] === RED) {
+              // Une dalle rouge ne s'éteint qu'après ce délai. Sinon, comme la dalle voisine qui
+              // s'allume n'est pas encore dangereuse, on pourrait franchir la ligne sans sauter.
+              if (!release[i]) release[i] = time + GRACE;
+            } else {
+              state[i] = v;
+              since[i] = time;
+              release[i] = 0;
+            }
+          }
+      }
+
+      function releaseCells() {
+        for (let i = 0; i < state.length; i++)
+          if (release[i] && time >= release[i]) {
+            state[i] = GREEN;
+            since[i] = time;
+            release[i] = 0;
+          }
+      }
+
+      function ready() {
+        phase = 'ready';
+        timer = 0;
+        armed = false;
+        count = COUNT;
+        k = -1;
+        // au-delà des dix motifs, on tire au sort parmi les plus difficiles
+        pat = level <= PATTERNS.length ? PATTERNS[level - 1] : PATTERNS[2 + Math.floor(FLP.rand(PATTERNS.length - 2))];
+        globalChange = time;
+        setCells();
+      }
+
+      function reset() {
+        level = 1;
+        lives = LIVES;
+        dir = 1;
+        inv = 0;
+        ready();
+      }
+
+      function hurt(c, r) {
+        lives--;
+        inv = INVULN;
+        mark = { c, r, t: 1.2 };
+        FLP.sound.play(160, 0.3, 'sawtooth', 0.2, 0.5);
+        if (lives <= 0) {
+          best = Math.max(best, level - 1);
+          phase = 'over';
+          pause = PAUSE;
+          globalChange = time;
+        }
+      }
+
+      function arrived() {
+        level++;
+        dir = -dir;
+        FLP.sound.play(660, 0.2, 'triangle', 0.18, 1.5);
+        FLP.sound.play(880, 0.3, 'triangle', 0.12, 1.2);
+        ready();
+      }
+
+      // Parcourt les cellules de détection actives : compte les pieds sur le rouge, à l'arrivée, au départ.
+      function scan(motion) {
+        const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0 };
+        if (time - globalChange < GRACE) return out;
+        const feet = motion.computeFeet();
+        const g = motion.grid, gw = motion.gw, gh = motion.gh;
+        const gc = goalCol(), sc = startCol();
+        for (let y = 0; y < gh; y++)
+          for (let x = 0; x < gw; x++) {
+            if (g[y * gw + x] < 0.5) continue;
+            out.moving++;
+            const fx = ((x + 0.5) / gw) * cols, fy = ((y + 0.5) / gh) * rows;
+            const c = Math.min(cols - 1, Math.floor(fx)), r = Math.min(rows - 1, Math.floor(fy));
+            const ux = fx - c, uy = fy - r; // position dans la dalle, de 0 à 1
+            if (c === sc) out.start++;
+            if (!feet[y * gw + x]) continue; // haut du corps : ignoré
+            const i = c * rows + r;
+            // on ne compte que le cœur des dalles : un changement de couleur déborde un peu sur ses voisines
+            if (state[i] === RED && time - since[i] > GRACE && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8) {
+              out.red++;
+              out.rc = c;
+              out.rr = r;
+            }
+            if (c === gc && (gc ? ux > 0.3 : ux < 0.7)) out.goal++;
+          }
+        return out;
+      }
+
+      function outlined(ctx, text, x, y) {
+        ctx.strokeText(text, x, y);
+        ctx.fillText(text, x, y);
+      }
+
+      reset();
+
+      return {
+        update(dt, motion) {
+          time += dt;
+          if (inv > 0) inv -= dt;
+          if (mark && (mark.t -= dt) <= 0) mark = null;
+          if (phase === 'over') {
+            pause -= dt;
+            if (pause <= 0) reset();
+            return;
+          }
+          const s = scan(motion);
+          // personne depuis longtemps : on revient au niveau 1 pour les prochains joueurs
+          quiet = s.moving ? 0 : quiet + dt;
+          if (quiet > 40 && (level > 1 || lives < LIVES)) return reset();
+
+          if (phase === 'ready') {
+            timer += dt;
+            // le compte à rebours démarre dès que quelqu'un est sur la colonne de départ
+            if (!armed && (s.start >= 2 || timer > WAIT)) armed = true;
+            if (!armed) return;
+            const before = Math.ceil(count);
+            count -= dt;
+            if (count > 0) {
+              if (Math.ceil(count) < before) FLP.sound.play(440, 0.1, 'square', 0.08);
+              return;
+            }
+            phase = 'run';
+            left = false;
+            timer = 0;
+            k = 0;
+            stepT = 0;
+            setCells();
+            FLP.sound.play(880, 0.2, 'square', 0.1);
+            return;
+          }
+
+          timer += dt;
+          stepT += dt;
+          releaseCells();
+          if (stepT >= stepDur()) {
+            stepT = 0;
+            // deux pas de répit, puis le motif recommence tant que personne n'est arrivé
+            if (++k > pat.period(n, rows)) k = -2;
+            setCells();
+            if (k >= 0) FLP.sound.play(220, 0.05, 'square', 0.04);
+          }
+          if (s.red >= 2 && inv <= 0) return hurt(s.rc, s.rr);
+          // L'arrivée ne compte que si l'on a vu quelqu'un quitter le départ après le signal :
+          // traverser pendant le compte à rebours et attendre de l'autre côté ne marche pas.
+          if (s.start >= 2) left = true;
+          if (s.goal >= 2 && left && timer > 1) arrived();
+        },
+        draw(ctx) {
+          ctx.fillStyle = '#0b2b14';
+          ctx.fillRect(0, 0, w, h);
+          const gap = Math.max(2, S * 0.006);
+          for (let c = 0; c < cols; c++)
+            for (let r = 0; r < rows; r++) {
+              const v = state[c * rows + r];
+              ctx.fillStyle = v === RED ? '#e03131' : v === WARN ? '#f08c00' : (c + r) % 2 ? '#2f9e44' : '#2b9140';
+              ctx.fillRect(c * cw + gap, r * ch + gap, cw - 2 * gap, ch - 2 * gap);
+            }
+          // arrivée : bande à damier sur le bord ; départ : bande blanche
+          if (phase !== 'over') {
+            const gx = dir > 0 ? w - cw * 0.22 : 0, q = cw * 0.11;
+            for (let j = 0; j * q < h; j++)
+              for (let i = 0; i < 2; i++) {
+                ctx.fillStyle = (i + j) % 2 ? '#f8f9fa' : '#212529';
+                ctx.fillRect(gx + i * q, j * q, q, q);
+              }
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            ctx.fillRect(dir > 0 ? 0 : w - cw * 0.08, 0, cw * 0.08, h);
+          }
+          if (mark) {
+            ctx.strokeStyle = `rgba(255,255,255,${Math.min(1, mark.t)})`;
+            ctx.lineWidth = cw * 0.1;
+            ctx.lineCap = 'round';
+            const x = (mark.c + 0.5) * cw, y = (mark.r + 0.5) * ch, e = Math.min(cw, ch) * 0.25;
+            ctx.beginPath();
+            ctx.moveTo(x - e, y - e);
+            ctx.lineTo(x + e, y + e);
+            ctx.moveTo(x + e, y - e);
+            ctx.lineTo(x - e, y + e);
+            ctx.stroke();
+          }
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+          ctx.fillStyle = '#fff';
+          if (phase === 'over') {
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = '#fff';
+            ctx.font = `800 ${Math.round(S * 0.1)}px system-ui, sans-serif`;
+            ctx.fillText(`${level - 1} traversée${level > 2 ? 's' : ''}`, w / 2, h * 0.42);
+            ctx.font = `600 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
+            ctx.fillStyle = 'rgba(255,255,255,0.8)';
+            ctx.fillText(`Record : ${best}  ·  Nouvelle partie dans ${Math.ceil(pause)} s`, w / 2, h * 0.58);
+            return;
+          }
+          if (phase === 'ready') {
+            ctx.lineWidth = S * 0.012;
+            ctx.font = `800 ${Math.round(S * 0.075)}px system-ui, sans-serif`;
+            outlined(ctx, `Niveau ${level} · ${pat.name}`, w / 2, h * 0.3);
+            ctx.font = `800 ${Math.round(S * 0.2)}px system-ui, sans-serif`;
+            if (armed) outlined(ctx, String(Math.max(1, Math.ceil(count))), w / 2, h * 0.53);
+            else outlined(ctx, dir > 0 ? '→' : '←', w / 2, h * 0.53);
+            ctx.font = `700 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
+            ctx.lineWidth = S * 0.008;
+            const from = dir > 0 ? 'gauche' : 'droit', to = dir > 0 ? 'droite' : 'gauche';
+            outlined(ctx, armed ? `Traversez vers la ${to} sans toucher le rouge` : `Placez-vous sur le bord ${from}`, w / 2, h * 0.75);
+          }
+          // niveau et vies, dans la colonne de départ (jamais rouge)
+          const x = (startCol() + 0.5) * cw, fs = Math.min(cw * 0.26, S * 0.05);
+          ctx.lineWidth = fs * 0.2;
+          ctx.font = `800 ${Math.round(fs)}px system-ui, sans-serif`;
+          outlined(ctx, `Niv. ${level}`, x, fs * 1.1);
+          const blink = inv > 0 && Math.floor(time * 5) % 2;
+          for (let i = 0; i < LIVES; i++) {
+            ctx.fillStyle = i < lives && !blink ? '#ff8787' : 'rgba(255,255,255,0.3)';
+            outlined(ctx, '♥', x + (i - 1) * fs * 1.05, fs * 2.5);
+          }
+        },
+      };
+    },
+  });
+})();

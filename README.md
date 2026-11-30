@@ -42,7 +42,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
 Briques de lumière, Le chat et le sapin,
-Patinoire (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
+Patinoire (sol et mur), Étang aux poissons et Le sol est de la lave, Saute-dalles (sol uniquement).
 
 ## Sol ou mur
 
@@ -148,6 +148,26 @@ Le buste ou un bras qui dépasse au-dessus de la lave ne brûle donc pas. Cela s
 l'endroit ; avec l'affichage de la détection (`D`), les pieds reconnus apparaissent en rouge. Chaque manche réussie fait monter le niveau :
 pierres moins nombreuses et plus petites, puis, dès le niveau 2, des pierres qui clignotent avant de couler.
 La détection repose sur le mouvement : rester parfaitement immobile dans la lave n'est pas pénalisé.
+
+## Saute-dalles
+
+Le sol est un damier de dalles vertes. On se place sur le bord gauche (bande blanche) : après un compte à
+rebours de 3 secondes, une ligne de dalles rouges part du bord droit et traverse l'image, une colonne à la
+fois. Il faut rejoindre le bord droit (bande à damier) en sautant par-dessus, sans poser le pied sur du
+rouge. Une fois arrivé, on repart dans l'autre sens : la ligne vient alors de la gauche. Les colonnes de
+départ et d'arrivée ne deviennent jamais rouges. Il faut partir après le signal : une traversée faite
+pendant le compte à rebours ne compte pas. Tant que personne n'est arrivé, le motif recommence.
+
+Chaque traversée fait monter d'un niveau, avec un motif plus compliqué et un rythme un peu plus rapide :
+une ligne, deux lignes, une ligne épaisse de deux dalles, une diagonale, un chevron, une ligne croisée par
+une autre qui descend, deux lignes en tenaille, un damier qui clignote, puis une pluie de dalles isolées
+(orange un temps avant de virer au rouge). Au-delà du niveau 10, les motifs sont tirés au sort.
+
+Poser le pied sur du rouge coûte une vie (3 vies), suivie de 2 secondes d'immunité. Comme pour la lave,
+seuls les pieds comptent et la détection repose sur le mouvement. Une dalle qui change de couleur est vue
+par la caméra comme un mouvement : elle n'est donc dangereuse qu'un instant après être devenue rouge, délai
+qui s'allonge avec le réglage de rémanence. En contrepartie, la dalle que la ligne vient de quitter reste
+rouge pendant ce même délai : on ne peut pas passer en marchant juste derrière la ligne.
 
 ## Limites connues
 
