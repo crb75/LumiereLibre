@@ -103,7 +103,7 @@
         };
       }
 
-      // Licorne : tête de cheval blanche, chanfrein clair, corne torsadée ivoire, crinière claire.
+      // Licorne : tête de cheval blanche, chanfrein clair, corne torsadée ivoire, longue crinière arc-en-ciel.
       function drawUnicorn(ctx, x, cy, hit) {
         const p = pen(ctx, x, cy), X = p.X, Y = p.Y;
         const coat = ctx.createLinearGradient(X(-0.7), Y(-0.8), X(0.8), Y(0.7));
@@ -202,25 +202,25 @@
           ctx.stroke();
         }
 
-        // crinière : mèches claires sur l'encolure, toupet qui retombe à gauche de la corne
-        const locks = ['#f1f3f5', '#e5dbff', '#f8f9fa', '#ffdeeb', '#e9ecef', '#e5dbff', '#f1f3f5'];
-        ctx.lineWidth = R * 0.085;
-        locks.forEach((c, i) => {
-          const y0 = -0.46 + i * 0.26, x0 = -0.6 - Math.sin((i + 1) * 0.5) * 0.2;
-          ctx.strokeStyle = c;
+        // crinière arc-en-ciel : longues mèches ondulées sur l'encolure, toupet à gauche de la corne
+        const rainbow = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#748ffc', '#da77f2'];
+        ctx.lineWidth = R * 0.1;
+        for (let i = 0; i < 9; i++) {
+          const y0 = -0.5 + i * 0.2, x0 = -0.58 - Math.sin((i + 1) * 0.5) * 0.16;
+          ctx.strokeStyle = rainbow[i % rainbow.length];
           ctx.beginPath();
           ctx.moveTo(X(x0), Y(y0));
-          ctx.bezierCurveTo(X(x0 + 0.26), Y(y0 + 0.1), X(x0 + 0.02), Y(y0 + 0.4), X(x0 + 0.3), Y(y0 + 0.58));
+          ctx.bezierCurveTo(X(x0 + 0.34), Y(y0 + 0.2), X(x0 - 0.1), Y(y0 + 0.62), X(x0 + 0.3), Y(y0 + 1.0));
           ctx.stroke();
-        });
-        for (const [c, lw, dx] of [['#f1f3f5', 0.12, 0], ['#e5dbff', 0.07, 0.08]]) {
+        }
+        [['#da77f2', 0.1, 0], ['#4dabf7', 0.08, 0.08], ['#ffd43b', 0.06, -0.08]].forEach(([c, lw, dx]) => {
           ctx.strokeStyle = c;
           ctx.lineWidth = R * lw;
           ctx.beginPath();
-          ctx.moveTo(X(-0.26 + dx), Y(-0.84));
-          ctx.bezierCurveTo(X(-0.1 + dx), Y(-0.7), X(-0.34 + dx), Y(-0.6), X(-0.22 + dx), Y(-0.46));
+          ctx.moveTo(X(-0.24 + dx), Y(-0.86));
+          ctx.bezierCurveTo(X(-0.1 + dx), Y(-0.74), X(-0.42 + dx), Y(-0.66), X(-0.4 + dx), Y(-0.46)); // s'arrête avant l'œil
           ctx.stroke();
-        }
+        });
       }
 
       // T-rex : crâne massif aux deux arcades saillantes, museau qui s'avance, gueule entrouverte
