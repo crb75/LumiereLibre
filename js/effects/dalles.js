@@ -5,6 +5,7 @@
 (function () {
   const FLP = window.FLP;
   const LIVES = 3, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
+  const TILES = 8; // nombre de dalles dans le petit côté de l'image
   const GREEN = 0, WARN = 1, RED = 2;
 
   // Motifs, dans l'ordre des niveaux. f : colonne comptée depuis l'arrivée (la ligne part de
@@ -44,7 +45,8 @@
     limbs: true, // seuls les pieds comptent
     create(w, h) {
       const S = Math.min(w, h);
-      const cols = Math.max(6, Math.round(w / (S / 6))), rows = Math.max(3, Math.round(h / (w / cols)));
+      // dalles à peu près carrées, TILES dans la hauteur de l'image : 14 colonnes sur 8 rangées en 16:9
+      const cols = Math.max(TILES, Math.round(w / (S / TILES))), rows = Math.max(3, Math.round(h / (w / cols)));
       const cw = w / cols, ch = h / rows, n = cols - 2;
       // Une dalle qui change de couleur est vue par la caméra comme un mouvement : on ignore donc
       // ce qui s'y passe pendant un instant (le temps que la détection retombe).
