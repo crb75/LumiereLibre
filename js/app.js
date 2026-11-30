@@ -327,9 +327,10 @@
     // reconnaissance de pose : un cercle sur chaque main (ou pied) repérée
     if (M.track && M.limbPose) {
       const pts = M.points[M.track];
-      ctx.strokeStyle = '#fff';
       ctx.lineWidth = 3;
       for (let k = 0; k < pts.length; k += 2) {
+        // cercle jaune : pied posé au sol ; blanc : main, ou pied en mouvement
+        ctx.strokeStyle = M.track === 'feet' && M.planted[k >> 1] ? '#ffd43b' : '#fff';
         ctx.beginPath();
         ctx.arc(pts[k] * W, pts[k + 1] * H, Math.min(W, H) * 0.03, 0, Math.PI * 2);
         ctx.stroke();

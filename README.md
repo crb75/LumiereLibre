@@ -43,7 +43,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
 Briques de lumière, Le chat et le sapin,
-Patinoire (sol et mur), Étang aux poissons et Le sol est de la lave, Saute-dalles (sol uniquement).
+Patinoire (sol et mur), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre (sol uniquement).
 
 ## Sol ou mur
 
@@ -56,7 +56,7 @@ Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) cha
 ## Mains au mur, pieds au sol
 
 Dans les jeux (Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière,
-Le chat et le sapin, Patinoire, Le sol est de la lave, Saute-dalles), le reste du corps est ignoré : on joue
+Le chat et le sapin, Patinoire, Le sol est de la lave, Saute-dalles, La montre), le reste du corps est ignoré : on joue
 avec les **mains** quand on projette au mur, avec les **pieds** quand on projette au sol. Les effets
 d'ambiance (eau, feuilles, bulles, peinture, étang, étoiles) réagissent toujours à tout le corps.
 
@@ -73,6 +73,10 @@ nombre de personnes vues) ou le mouvement seul (avec la raison).
 
 - un pied levé ou une main tendue n'est pas *sur* la surface : il agit à l'endroit où la caméra le voit
   se détacher sur l'image, donc un peu plus loin que son aplomb si la caméra est de biais ;
+- la caméra ne voit pas la hauteur : un pied qui enjambe un obstacle passe « au-dessus » de lui dans l'image.
+  Dans les jeux où il ne faut pas marcher quelque part (Le sol est de la lave, Saute-dalles, La montre),
+  seuls les **pieds posés** comptent donc : ceux qui n'ont presque pas bougé depuis un dixième de seconde.
+  Avec l'affichage de la détection, ils sont cerclés de jaune, les pieds en mouvement de blanc ;
 - le modèle reconnaît mieux une personne vue en entier, assez grande dans l'image et correctement éclairée ;
 - il demande un ordinateur avec accélération graphique pour rester fluide.
 
@@ -181,8 +185,8 @@ Poser le pied hors des pierres coûte une vie (3 vies). Seuls les pieds comptent
 pieds au sol ») : le buste ou un bras qui dépasse au-dessus de la lave ne brûle pas. Avec l'affichage de
 la détection (`D`), les pieds reconnus apparaissent en rouge. Chaque manche réussie fait monter le niveau :
 pierres moins nombreuses et plus petites, puis, dès le niveau 2, des pierres qui clignotent avant de couler.
-Avec la reconnaissance de pose, rester immobile dans la lave brûle aussi ; sans elle, seul un pied qui
-bouge est vu.
+Avec la reconnaissance de pose, c'est le pied posé dans la lave qui brûle : on peut sauter d'une pierre à
+l'autre. Sans elle, seul un pied qui bouge est vu.
 
 ## Saute-dalles
 
@@ -203,6 +207,26 @@ seuls les pieds comptent. Une dalle n'est dangereuse qu'un instant après être 
 le temps de réagir, et sans la reconnaissance de pose ce changement de couleur serait pris pour un
 mouvement. Ce délai s'allonge avec le réglage de rémanence. En contrepartie, la dalle que la ligne vient de quitter reste
 rouge pendant ce même délai : on ne peut pas passer en marchant juste derrière la ligne.
+
+## La montre
+
+Une montre géante, ronde, sert de tapis de jeu : on monte sur le cadran, un compte à rebours de 3 secondes
+démarre, puis l'aiguille des heures se met à tourner. Elle fait le tour du cadran en 20 secondes. Il faut
+sauter par-dessus quand elle passe : un pied touché coûte une vie (3 vies), suivie de 2 secondes d'immunité
+pendant lesquelles les aiguilles clignotent.
+
+Au bout de 20 secondes arrive l'aiguille des minutes, puis à 40 secondes celle des secondes. Chacune apparaît
+décalée par rapport aux autres, d'abord en pointillés pendant 3 secondes, sans danger, le temps de la
+repérer. Les trois tournent à la même vitesse. À partir d'une minute, elles accélèrent ensemble, jusqu'à
+deux fois et demie la vitesse du départ (un tour en 8 secondes).
+
+Le score est le temps tenu, affiché dans le guichet du cadran. Le temps ne compte que tant qu'il y a
+quelqu'un sur la montre ; la partie est abandonnée après 15 secondes sans personne.
+
+Seuls les pieds posés comptent : on peut sauter, mais aussi simplement enjamber l'aiguille, du moment
+qu'aucun pied d'appui ne se trouve sur son passage. Ce jeu a besoin de la reconnaissance de pose. Sans
+elle, la caméra ne voit que ce qui bouge et ne peut pas savoir si un pied est resté posé : les chocs ne
+sont alors pas comptés, et un message le signale.
 
 ## Limites connues
 

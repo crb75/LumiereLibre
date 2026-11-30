@@ -45,6 +45,10 @@
   const inv = new Float64Array(9); // homographie inverse : image caméra -> écran
   const points = { hands: [], feet: [] }; // positions écran (0..1) issues de la dernière analyse
   const limbMask = new Uint8Array(N);
+  const plantMask = new Uint8Array(N); // pieds posés au sol (voir _plant)
+  const planted = []; // pour chaque pied de points.feet : est-il posé ?
+  let tracks = []; // suivi des pieds d'une analyse à la suivante : { u, v, hist: [u, v, instant, ...] }
+  const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
   let landmarker = null, poseNext = 0, poseAge = 1e9;
   let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
   let limbKind = null;
@@ -331,6 +335,7 @@
     limbMask,
     limbPose: false, // la vue courante vient-elle de la reconnaissance de pose ?
     points,
+    planted,
     poseStatus: 'off', // off | loading | ok | error
     poseCount: 0, // personnes vues par le modèle à la dernière analyse
     poseError: '',
@@ -411,11 +416,42 @@
           }
         }
       }
+      this._plant(t0 / 1000);
       poseAge = 0;
       this.poseCount = (res.landmarks || []).length;
       if (this.poseCount) unseen = 0;
       // on laisse souffler l'affichage : pas plus d'une analyse sur deux tiers du temps
       poseNext = t0 + Math.max(30, (performance.now() - t0) * 1.5);
+    },
+
+    // Distingue les pieds posés des pieds en l'air. La caméra ne voit pas la hauteur : un pied qui
+    // enjambe un obstacle passe "au-dessus" de lui dans l'image comme s'il marchait dessus. Mais un
+    // pied en l'air se déplace vite, alors qu'un pied d'appui ne bouge pas. On suit donc chaque pied
+    // d'une analyse à la suivante, et on le dit posé s'il a très peu bougé depuis 0,12 s au moins.
+    _plant(now) {
+      const pts = points.feet, next = [];
+      planted.length = 0;
+      for (let k = 0; k < pts.length; k += 2) {
+        const u = pts[k], v = pts[k + 1];
+        let best = -1, bd = 10; // au-delà de 10 cellules, ce n'est plus le même pied
+        for (let j = 0; j < tracks.length; j++) {
+          if (!tracks[j]) continue;
+          const d = Math.hypot((tracks[j].u - u) * GW, (tracks[j].v - v) * GH);
+          if (d < bd) {
+            bd = d;
+            best = j;
+          }
+        }
+        const hist = best >= 0 ? tracks[best].hist : [];
+        if (best >= 0) tracks[best] = null;
+        hist.push(u, v, now);
+        while (hist.length > 3 && now - hist[5] >= 0.12) hist.splice(0, 3); // garde un seul point vieux de 0,12 s ou plus
+        const age = now - hist[2];
+        const speed = age >= 0.12 ? Math.hypot((u - hist[0]) * GW, (v - hist[1]) * GH) / age : Infinity;
+        planted.push(speed < STILL);
+        next.push({ u, v, hist });
+      }
+      tracks = next;
     },
 
     _limbs(dt, newFrame) {
@@ -424,7 +460,9 @@
         limb = Object.create(this);
         limb.grid = new Float32Array(N);
         limb.hit = new Uint8Array(N);
-        limb.computeFeet = () => limbMask; // la vue ne contient déjà que des pieds (ou des mains)
+        // La vue ne contient déjà que des pieds (ou des mains). Avec la reconnaissance de pose,
+        // computeFeet() ne garde en plus que les pieds posés : ce sont eux qui "touchent" le sol.
+        limb.computeFeet = () => (M.limbPose && limbKind === 'feet' ? plantMask : limbMask);
       }
       const lg = limb.grid, lh = limb.hit;
       if (kind !== limbKind) lg.fill(0); // on vient de passer des mains aux pieds, ou l'inverse
@@ -451,6 +489,7 @@
       for (let i = 0; i < N; i++) {
         lg[i] = lg[i] > dec ? lg[i] - dec : 0;
         lh[i] = ptr[i]; // la souris et le tactile restent utilisables pour les essais
+        plantMask[i] = ptr[i];
         if (ptr[i]) lg[i] = 1;
       }
       // une main perdue de vue s'efface au bout d'un quart de seconde
@@ -462,6 +501,7 @@
             if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > 4.5) continue;
             lg[y * GW + x] = 1;
             lh[y * GW + x] = 1;
+            if (kind === 'feet' && planted[k >> 1]) plantMask[y * GW + x] = 1;
           }
         }
       }
