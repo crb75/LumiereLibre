@@ -34,6 +34,7 @@ Si les mouvements sont inversés (rétro-projection, caméra en face), utilisez 
 | `F` | Plein écran |
 | `S` | Basculer sol / mur |
 | `D` | Afficher la détection |
+| `P` | Afficher le point rouge de visée |
 | `←` `→` | Effet précédent / suivant |
 
 La souris et le tactile simulent un mouvement : pratique pour tester sans caméra.
@@ -77,6 +78,10 @@ pas au repos, sans prendre de retard dans les gestes rapides), elle est prolong�
 analyses et pendant un tiers de seconde si le modèle la perd de vue, et tout le trajet parcouru depuis
 l'image précédente compte, pour qu'un geste rapide ne saute pas par-dessus une cible. Une main doit être
 bien visible pour être prise en compte, mais elle reste suivie tant qu'elle est à peu près visible.
+
+Pour viser plus facilement, l'option **Afficher un point rouge sur chaque main ou pied suivi** (réglages, ou
+touche `P`) projette un petit point rouge à l'endroit exact où le jeu situe chaque main ou pied. Il
+n'apparaît que lorsque la reconnaissance de pose commande le jeu.
 
 À savoir :
 

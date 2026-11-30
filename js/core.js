@@ -16,6 +16,7 @@
     rotateMin: 0, // rotation automatique des effets (minutes, 0 = désactivée)
     sound: true,
     pose: true, // reconnaissance de pose pour suivre les mains et les pieds (sinon : tri du mouvement)
+    aim: false, // point rouge de visée sur chaque main ou pied suivi par la reconnaissance de pose
     surface: 'sol', // 'sol' ou 'mur'
     profiles: {}, // calibration mémorisée par surface
   };

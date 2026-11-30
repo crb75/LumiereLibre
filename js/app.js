@@ -162,6 +162,7 @@
     $('chkFlipV').checked = S.flipV;
     $('chkSound').checked = S.sound;
     $('chkPose').checked = S.pose;
+    $('chkAim').checked = S.aim;
     $('selRotate').value = String(S.rotateMin);
     $('valThr').textContent = `(seuil ${S.threshold})`;
     $('valPersist').textContent = `(${Number(S.persist).toFixed(2)} s)`;
@@ -179,6 +180,7 @@
     $('chkFlipH').addEventListener('change', (e) => { S.flipH = e.target.checked; M.rebuild(); FLP.saveSettings(); });
     $('chkFlipV').addEventListener('change', (e) => { S.flipV = e.target.checked; M.rebuild(); FLP.saveSettings(); });
     $('chkPose').addEventListener('change', (e) => { S.pose = e.target.checked; FLP.saveSettings(); });
+    $('chkAim').addEventListener('change', (e) => { S.aim = e.target.checked; FLP.saveSettings(); });
     $('chkSound').addEventListener('change', (e) => { S.sound = e.target.checked; FLP.saveSettings(); });
     $('selRotate').addEventListener('change', (e) => { S.rotateMin = Number(e.target.value); rotateTimer = 0; FLP.saveSettings(); });
     $('chkMire').addEventListener('change', (e) => { mire = e.target.checked; });
@@ -331,6 +333,21 @@
     ctx.strokeRect(0, 0, W, H);
   }
 
+  // Point de visée : un petit point rouge là où le jeu situe chaque main (ou pied) suivie.
+  function drawAim() {
+    if (!M.track || !M.limbPose) return;
+    const pts = M.points[M.track], r = Math.max(4, Math.min(W, H) * 0.009);
+    ctx.fillStyle = '#ff1a1a';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = Math.max(1.5, r * 0.3);
+    for (let k = 0; k < pts.length; k += 2) {
+      ctx.beginPath();
+      ctx.arc(pts[k] * W, pts[k + 1] * H, r, 0, FLP.TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
   function drawDebug() {
     const cw = W / M.gw, ch = H / M.gh, g = M.grid;
     ctx.fillStyle = '#39ff14';
@@ -406,6 +423,7 @@
     } else if (k === 'c') setSettings(!settingsOpen);
     else if (k === 'f') toggleFullscreen();
     else if (k === 'd') { debug = !debug; $('chkDebug').checked = debug; }
+    else if (k === 'p') { S.aim = !S.aim; $('chkAim').checked = S.aim; FLP.saveSettings(); }
     else if (k === 'arrowright') startEffect(index + 1);
     else if (k === 'arrowleft') startEffect(index - 1, -1);
     else if (k === 's') setSurface(S.surface === 'sol' ? 'mur' : 'sol');
@@ -423,6 +441,7 @@
     else if (current) {
       current.update(dt, M.track ? M.limbs() : M);
       current.draw(ctx, W, H);
+      if (S.aim) drawAim();
       if (debug) drawDebug();
       if (S.rotateMin > 0 && !menuOpen && !settingsOpen) {
         rotateTimer += dt;
