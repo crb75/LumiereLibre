@@ -57,6 +57,8 @@
         <option value="10">Toutes les 10 minutes</option>
       </select>
     </label>
+    <label class="row check"><input type="checkbox" id="chkPose"> Suivre les mains (mur) et les pieds (sol) par reconnaissance de pose</label>
+    <p class="hint">Dans les jeux, seules les mains ou les pieds comptent. Décochez si l'ordinateur peine : le tri se fait alors sur le mouvement seul, moins précis. <span id="poseStatus"></span></p>
     <label class="row check"><input type="checkbox" id="chkSound"> Sons</label>
     <div class="row two">
       <button id="btnResetQuad" class="btn small">Réinitialiser les coins</button>

@@ -1,5 +1,5 @@
 // Le sol est de la lave : il faut rester sur les pierres, poser le pied dans la lave coûte une vie.
-// Seuls les pieds comptent (voir motion.computeFeet) : le haut du corps peut dépasser sur la lave.
+// Seuls les pieds comptent (voir motion.limbs) : le haut du corps peut dépasser sur la lave.
 // Déroulement : phase calme (le sol refroidit, de nouvelles pierres émergent, compte à rebours)
 // puis phase lave. À partir du niveau 2, des pierres s'enfoncent en cours de manche.
 (function () {
@@ -14,6 +14,7 @@
     icon: '🌋',
     colors: ['#e8590c', '#3b0a05'],
     surfaces: ['sol'],
+    limbs: true, // seuls les pieds comptent
     create(w, h) {
       const S = Math.min(w, h);
       const SW = 160, SH = Math.max(8, Math.round((160 * h) / w));

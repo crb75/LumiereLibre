@@ -13,7 +13,7 @@
 
   FLP.register({
     id: 'raquettes',
-    hands: true, // seules les mains comptent, pas le reste du corps
+    limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     name: 'Raquettes de lumière',
     desc: `Votre raquette vous suit : renvoyez la balle sans la laisser passer. Premier à ${WIN} !`,
     icon: '🏓',

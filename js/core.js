@@ -15,6 +15,7 @@
     flipV: false,
     rotateMin: 0, // rotation automatique des effets (minutes, 0 = désactivée)
     sound: true,
+    pose: true, // reconnaissance de pose pour suivre les mains et les pieds (sinon : tri du mouvement)
     surface: 'sol', // 'sol' ou 'mur'
     profiles: {}, // calibration mémorisée par surface
   };
@@ -36,7 +37,7 @@
 
   // Registre des effets. Chaque effet : { id, name, desc, icon, colors:[a,b], surfaces?:['sol','mur'],
   // create(w, h, { surface }) -> { update(dt, motion), draw(ctx, w, h) } }. Sans `surfaces`, l'effet convient aux deux.
-  // Avec `hands: true`, update() ne reçoit que les mouvements des mains (voir motion.computeHands).
+  // Avec `limbs: true`, update() ne reçoit que les mains (au mur) ou les pieds (au sol) : voir motion.limbs().
   FLP.effects = [];
   FLP.register = (effect) => FLP.effects.push(effect);
 

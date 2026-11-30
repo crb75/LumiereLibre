@@ -10,7 +10,7 @@
 
   FLP.register({
     id: 'foot',
-    hands: true, // seules les mains comptent, pas le reste du corps
+    limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     name: 'Foot de lumière',
     desc: `Deux équipes, un ballon : poussez-le dans le but adverse. Premier à ${WIN} !`,
     icon: '⚽',

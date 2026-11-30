@@ -3,7 +3,8 @@
 Projection interactive libre et gratuite : un vidéoprojecteur, une webcam, un navigateur.
 Les effets projetés au sol (ou au mur) réagissent aux mouvements des personnes.
 
-Aucune installation, aucune dépendance, aucun compte : tout tourne en local dans le navigateur.
+Aucune installation, aucun compte, aucune connexion : tout tourne en local dans le navigateur. La seule
+bibliothèque utilisée (reconnaissance de pose) est fournie dans le dossier `vendor/`.
 
 ## Lancer
 
@@ -52,30 +53,41 @@ Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) cha
 - le comportement de certains effets : au mur, les bulles montent et les feuilles bousculées tombent ;
 - la calibration : coins, sensibilité, rémanence et miroirs sont mémorisés séparément pour chaque surface.
 
-## Jeux qui ne suivent que les mains
+## Mains au mur, pieds au sol
 
-Dans Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière, Le chat
-et le sapin et Patinoire, seules les mains (en pratique : la main et le bras) commandent le jeu. Le reste du
-corps est ignoré, pour qu'un joueur qui marche ou se penche ne déclenche rien.
+Dans les jeux (Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière,
+Le chat et le sapin, Patinoire, Le sol est de la lave, Saute-dalles), le reste du corps est ignoré : on joue
+avec les **mains** quand on projette au mur, avec les **pieds** quand on projette au sol. Les effets
+d'ambiance (eau, feuilles, bulles, peinture, étang, étoiles) réagissent toujours à tout le corps.
 
-La caméra ne voit que ce qui bouge ; le tri se fait donc par silhouette en mouvement :
+Pour cela, un modèle de **reconnaissance de pose** (MediaPipe, embarqué dans `vendor/mediapipe`) repère
+dans l'image de la caméra les poignets et les chevilles de 4 personnes au plus. Chaque main ou pied visible
+agit là où la caméra le voit sur l'image projetée, qu'il bouge ou non, et la projection elle-même ne peut
+plus être prise pour un joueur. Le modèle se charge au premier jeu lancé (une vingtaine de Mo, lus sur le
+disque) ; son état est indiqué dans **Caméra & calibration**. Avec l'affichage de la détection (`D`), un
+cercle blanc entoure chaque main ou pied repéré, et les cellules actives sont en bleu clair (mains) ou en
+rouge (pieds).
 
-- un joueur immobile qui tend ou agite le bras : tout ce qui bouge est pris en compte ;
-- un joueur dont tout le corps bouge : seul ce qui dépasse nettement sur les côtés, au-dessus des jambes,
-  est retenu, c'est-à-dire un bras tendu. Bras le long du corps, rien n'est détecté.
+À savoir :
 
-Le plus fiable est donc de rester en place et de jouer bras tendu. Deux limites : une jambe qui bouge seule,
-le reste du corps étant immobile, est prise pour un bras ; et un bras levé droit au-dessus de la tête pendant
-que l'on marche n'est pas reconnu. Cela suppose une caméra tenue à l'endroit. Avec l'affichage de la
-détection (`D`), les cellules retenues comme mains apparaissent en bleu clair, le reste en vert.
+- un pied levé ou une main tendue n'est pas *sur* la surface : il agit à l'endroit où la caméra le voit
+  se détacher sur l'image, donc un peu plus loin que son aplomb si la caméra est de biais ;
+- le modèle reconnaît mieux une personne vue en entier, assez grande dans l'image et correctement éclairée ;
+- il demande un ordinateur avec accélération graphique pour rester fluide.
+
+Si le modèle ne se charge pas, ou si l'on décoche **Suivre les mains et les pieds par reconnaissance de
+pose** dans les réglages, les jeux se rabattent sur un tri du mouvement, moins précis : pour les pieds, la
+partie la plus basse de chaque silhouette en mouvement ; pour les mains, ce qui dépasse sur les côtés d'un
+corps en mouvement, ou tout ce qui bouge quand le reste du corps est immobile. Dans ce mode, seul ce qui
+bouge est vu, et la caméra doit être tenue à l'endroit.
 
 ## Tape-taupes
 
 Des taupes sortent de leurs trous pendant 45 secondes : il faut les taper (du pied au sol, de la main au mur)
 avant qu'elles ne replongent. Une taupe vaut 1 point, une taupe dorée, plus rare et plus furtive, en vaut 3.
 La partie accélère : les taupes restent de moins en moins longtemps et sortent jusqu'à trois à la fois.
-Une taupe ne peut être tapée qu'une fois complètement sortie, ce qui évite qu'un joueur déjà en mouvement
-sur le trou marque sans l'avoir vue.
+Une taupe ne peut être tapée qu'une fois complètement sortie, et il faut arriver sur elle : une main ou un
+pied resté posé sur le trou ne marque pas.
 
 ## Foot de lumière
 
@@ -159,12 +171,12 @@ les obstacles eux-mêmes sont ignorés, pour que le patineur ne soit pas attiré
 ## Le sol est de la lave
 
 Une manche alterne une phase calme (compte à rebours, de nouvelles pierres émergent) et 12 secondes de lave.
-Poser le pied hors des pierres coûte une vie (3 vies). Seuls les pieds comptent : pour chaque silhouette
-détectée, le jeu ne retient que sa partie la plus basse dans l'image caméra, là où le corps touche le sol.
-Le buste ou un bras qui dépasse au-dessus de la lave ne brûle donc pas. Cela suppose une caméra tenue à
-l'endroit ; avec l'affichage de la détection (`D`), les pieds reconnus apparaissent en rouge. Chaque manche réussie fait monter le niveau :
+Poser le pied hors des pierres coûte une vie (3 vies). Seuls les pieds comptent (voir « Mains au mur,
+pieds au sol ») : le buste ou un bras qui dépasse au-dessus de la lave ne brûle pas. Avec l'affichage de
+la détection (`D`), les pieds reconnus apparaissent en rouge. Chaque manche réussie fait monter le niveau :
 pierres moins nombreuses et plus petites, puis, dès le niveau 2, des pierres qui clignotent avant de couler.
-La détection repose sur le mouvement : rester parfaitement immobile dans la lave n'est pas pénalisé.
+Avec la reconnaissance de pose, rester immobile dans la lave brûle aussi ; sans elle, seul un pied qui
+bouge est vu.
 
 ## Saute-dalles
 
@@ -181,9 +193,9 @@ une autre qui descend, deux lignes en tenaille, un damier qui clignote, puis une
 (orange un temps avant de virer au rouge). Au-delà du niveau 10, les motifs sont tirés au sort.
 
 Poser le pied sur du rouge coûte une vie (3 vies), suivie de 2 secondes d'immunité. Comme pour la lave,
-seuls les pieds comptent et la détection repose sur le mouvement. Une dalle qui change de couleur est vue
-par la caméra comme un mouvement : elle n'est donc dangereuse qu'un instant après être devenue rouge, délai
-qui s'allonge avec le réglage de rémanence. En contrepartie, la dalle que la ligne vient de quitter reste
+seuls les pieds comptent. Une dalle n'est dangereuse qu'un instant après être devenue rouge : cela laisse
+le temps de réagir, et sans la reconnaissance de pose ce changement de couleur serait pris pour un
+mouvement. Ce délai s'allonge avec le réglage de rémanence. En contrepartie, la dalle que la ligne vient de quitter reste
 rouge pendant ce même délai : on ne peut pas passer en marchant juste derrière la ligne.
 
 ## Limites connues
@@ -204,7 +216,7 @@ Créez `js/effects/mon-effet.js`, ajoutez la balise `<script>` correspondante da
 FLP.register({
   id: 'mon-effet', name: 'Mon effet', desc: 'Description', icon: '✨', colors: ['#444', '#111'],
   // surfaces: ['sol'],           // facultatif : réserver l'effet au sol ou au mur
-  // hands: true,                // facultatif : ne recevoir que les mouvements des mains
+  // limbs: true,                // facultatif : ne recevoir que les mains (au mur) ou les pieds (au sol)
   create(w, h, { surface }) {   // surface vaut 'sol' ou 'mur'
     return {
       update(dt, motion) {

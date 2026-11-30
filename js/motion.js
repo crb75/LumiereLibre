@@ -32,7 +32,22 @@
   let warm = 5; // images à ignorer après un changement (référence invalide)
   let lastTime = -1;
   let stream = null;
-  let hands = null; // vue filtrée renvoyée par handsView()
+  const ptr = new Uint8Array(N); // cellules touchées par la souris / le tactile sur cette image
+
+  // Reconnaissance de pose (MediaPipe, fourni dans vendor/mediapipe) : repère poignets et chevilles.
+  const POSE_DIR = 'vendor/mediapipe/';
+  const MAX_POSES = 4;
+  // points du squelette utilisés pour chaque main et chaque pied (gauche, droite)
+  const PARTS = {
+    hands: [[15, 17, 19], [16, 18, 20]], // poignet, auriculaire, index
+    feet: [[27, 29, 31], [28, 30, 32]], // cheville, talon, pointe
+  };
+  const inv = new Float64Array(9); // homographie inverse : image caméra -> écran
+  const points = { hands: [], feet: [] }; // positions écran (0..1) issues de la dernière analyse
+  const limbMask = new Uint8Array(N);
+  let landmarker = null, poseNext = 0, poseAge = 1e9;
+  let limbKind = null;
+  let limb = null; // vue "mains ou pieds" renvoyée par limbs()
   const pending = []; // points injectés par la souris / le tactile
 
   const M = (FLP.motion = {
@@ -126,6 +141,8 @@
           camX[y * GW + x] = ((a * u + b * v + c) / w) * CW;
         }
       }
+      // matrice adjointe de l'homographie : suffit pour revenir de la caméra vers l'écran
+      inv.set([e - f * h, c * h - b, b * f - c * e, f * g - d, a - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d]);
       warm = 5;
     },
 
@@ -139,11 +156,14 @@
       this.feetFresh = false;
       this.handsFresh = false;
       hit.fill(0);
+      ptr.fill(0);
+      let newFrame = false;
       const dec = dt / Math.max(0.05, S.persist);
       for (let i = 0; i < N; i++) g[i] = g[i] > dec ? g[i] - dec : 0;
 
       if (stream && video.readyState >= 2 && video.currentTime !== lastTime) {
         lastTime = video.currentTime;
+        newFrame = true;
         cctx.drawImage(video, 0, 0, CW, CH);
         const d = cctx.getImageData(0, 0, CW, CH).data;
         const thr = S.threshold;
@@ -191,10 +211,12 @@
             if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue;
             hit[yy * GW + xx] = 1;
             g[yy * GW + xx] = 1;
+            ptr[yy * GW + xx] = 1;
           }
         }
       }
       pending.length = 0;
+      if (this.track) this._limbs(dt, newFrame);
     },
 
     // Isole les pieds : renvoie une grille où seules les cellules "au sol" valent 1.
@@ -295,20 +317,149 @@
     handMask,
     handsFresh: false,
 
-    // Vue "mains seulement" du mouvement, avec la même interface (sample, forEachHit, gradient, grid, hit).
-    // Les effets déclarés avec `hands: true` la reçoivent à la place de la détection complète.
-    handsView() {
-      const mask = this.computeHands(), g = this.grid, hit = this.hit;
-      if (!hands) {
-        hands = Object.create(this);
-        hands.grid = new Float32Array(N);
-        hands.hit = new Uint8Array(N);
+    // ---------- mains et pieds ----------
+    // Les effets déclarés avec `limbs: true` ne reçoivent que les mains (projection au mur) ou les
+    // pieds (projection au sol), à travers une vue qui a la même interface que la détection
+    // complète (sample, forEachHit, gradient, grid, hit, computeFeet).
+    //  - Avec la reconnaissance de pose, chaque main ou pied visible "allume" un petit disque à
+    //    l'endroit de l'écran où la caméra le voit, qu'il bouge ou non.
+    //  - Sans elle (désactivée, en cours de chargement ou indisponible), on se rabat sur le tri
+    //    des silhouettes en mouvement : computeHands ou computeFeet.
+    track: null, // 'hands' | 'feet' | null : fixé par l'application avant update()
+    limbMask,
+    limbPose: false, // la vue courante vient-elle de la reconnaissance de pose ?
+    points,
+    poseStatus: 'off', // off | loading | ok | error
+    poseError: '',
+
+    async loadPose() {
+      if (this.poseStatus !== 'off') return;
+      this.poseStatus = 'loading';
+      if (this.onStatus) this.onStatus(this.status);
+      try {
+        await new Promise((ok, ko) => {
+          const el = document.createElement('script');
+          el.src = POSE_DIR + 'vision_bundle.js';
+          el.onload = ok;
+          el.onerror = () => ko(new Error('fichiers introuvables dans ' + POSE_DIR));
+          document.head.appendChild(el);
+        });
+        const V = window.Vision;
+        const files = await V.FilesetResolver.forVisionTasks(POSE_DIR + 'wasm');
+        const make = (delegate) =>
+          V.PoseLandmarker.createFromOptions(files, {
+            baseOptions: { modelAssetPath: POSE_DIR + 'pose_landmarker_lite.task', delegate },
+            runningMode: 'VIDEO',
+            numPoses: MAX_POSES,
+            minPoseDetectionConfidence: 0.4,
+            minPosePresenceConfidence: 0.4,
+            minTrackingConfidence: 0.4,
+          });
+        try {
+          landmarker = await make('GPU');
+        } catch (e) {
+          landmarker = await make('CPU'); // pas d'accélération graphique : plus lent, mais ça marche
+        }
+        this.poseStatus = 'ok';
+      } catch (e) {
+        this.poseError = e && e.message ? e.message : String(e);
+        this.poseStatus = 'error';
       }
+      if (this.onStatus) this.onStatus(this.status);
+    },
+
+    // Analyse l'image caméra courante et range les mains et les pieds trouvés, en coordonnées écran.
+    _detect() {
+      const t0 = performance.now();
+      let res;
+      try {
+        res = landmarker.detectForVideo(video, t0);
+      } catch (e) {
+        landmarker = null;
+        this.poseError = e && e.message ? e.message : String(e);
+        this.poseStatus = 'error';
+        if (this.onStatus) this.onStatus(this.status);
+        return;
+      }
+      for (const kind in PARTS) {
+        const out = points[kind];
+        out.length = 0;
+        for (const lm of res.landmarks || []) {
+          for (const ids of PARTS[kind]) {
+            // moyenne des points visibles de la main (ou du pied)
+            let x = 0, y = 0, n = 0;
+            for (const id of ids) {
+              const p = lm[id];
+              if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
+              x += p.x;
+              y += p.y;
+              n++;
+            }
+            if (!n) continue;
+            x /= n;
+            y /= n;
+            const w = inv[6] * x + inv[7] * y + inv[8];
+            if (Math.abs(w) < 1e-9) continue;
+            let u = (inv[0] * x + inv[1] * y + inv[2]) / w, v = (inv[3] * x + inv[4] * y + inv[5]) / w;
+            if (S.flipH) u = 1 - u;
+            if (S.flipV) v = 1 - v;
+            if (u >= 0 && u < 1 && v >= 0 && v < 1) out.push(u, v);
+          }
+        }
+      }
+      poseAge = 0;
+      // on laisse souffler l'affichage : pas plus d'une analyse sur deux tiers du temps
+      poseNext = t0 + Math.max(30, (performance.now() - t0) * 1.5);
+    },
+
+    _limbs(dt, newFrame) {
+      const kind = this.track, g = this.grid, hit = this.hit;
+      if (!limb) {
+        limb = Object.create(this);
+        limb.grid = new Float32Array(N);
+        limb.hit = new Uint8Array(N);
+        limb.computeFeet = () => limbMask; // la vue ne contient déjà que des pieds (ou des mains)
+      }
+      const lg = limb.grid, lh = limb.hit;
+      if (kind !== limbKind) lg.fill(0); // on vient de passer des mains aux pieds, ou l'inverse
+      limbKind = kind;
+      if (S.pose && this.poseStatus === 'off') this.loadPose();
+      this.limbPose = !!(S.pose && landmarker);
+      if (!this.limbPose) {
+        const mask = kind === 'hands' ? this.computeHands() : this.computeFeet(0.4);
+        for (let i = 0; i < N; i++) {
+          limbMask[i] = mask[i];
+          lg[i] = mask[i] ? g[i] : 0;
+          lh[i] = mask[i] ? hit[i] : 0;
+        }
+        return;
+      }
+      const dec = dt / Math.max(0.05, S.persist);
       for (let i = 0; i < N; i++) {
-        hands.grid[i] = mask[i] ? g[i] : 0;
-        hands.hit[i] = mask[i] ? hit[i] : 0;
+        lg[i] = lg[i] > dec ? lg[i] - dec : 0;
+        lh[i] = ptr[i]; // la souris et le tactile restent utilisables pour les essais
+        if (ptr[i]) lg[i] = 1;
       }
-      return hands;
+      if (newFrame && performance.now() >= poseNext) this._detect();
+      poseAge += dt;
+      // une main perdue de vue s'efface au bout d'un quart de seconde
+      const pts = poseAge < 0.25 ? points[kind] : [];
+      for (let k = 0; k < pts.length; k += 2) {
+        const cx = pts[k] * GW, cy = pts[k + 1] * GH;
+        for (let y = Math.max(0, Math.floor(cy - 2)); y <= cy + 2 && y < GH; y++) {
+          for (let x = Math.max(0, Math.floor(cx - 2)); x <= cx + 2 && x < GW; x++) {
+            if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > 4.5) continue;
+            lg[y * GW + x] = 1;
+            lh[y * GW + x] = 1;
+          }
+        }
+      }
+      for (let i = 0; i < N; i++) limbMask[i] = lg[i] >= 0.5 ? 1 : 0;
+    },
+
+    // Vue "mains ou pieds" calculée par le dernier update() (track doit être fixé avant).
+    limbs() {
+      return limb || this;
     },
 
     // Niveau d'activité (0..1) à une position normalisée.

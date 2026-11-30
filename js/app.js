@@ -161,6 +161,7 @@
     $('chkFlipH').checked = S.flipH;
     $('chkFlipV').checked = S.flipV;
     $('chkSound').checked = S.sound;
+    $('chkPose').checked = S.pose;
     $('selRotate').value = String(S.rotateMin);
     $('valThr').textContent = `(seuil ${S.threshold})`;
     $('valPersist').textContent = `(${Number(S.persist).toFixed(2)} s)`;
@@ -177,6 +178,7 @@
     per.addEventListener('input', () => { S.persist = Number(per.value); showVals(); FLP.saveSettings(); });
     $('chkFlipH').addEventListener('change', (e) => { S.flipH = e.target.checked; M.rebuild(); FLP.saveSettings(); });
     $('chkFlipV').addEventListener('change', (e) => { S.flipV = e.target.checked; M.rebuild(); FLP.saveSettings(); });
+    $('chkPose').addEventListener('change', (e) => { S.pose = e.target.checked; FLP.saveSettings(); });
     $('chkSound').addEventListener('change', (e) => { S.sound = e.target.checked; FLP.saveSettings(); });
     $('selRotate').addEventListener('change', (e) => { S.rotateMin = Number(e.target.value); rotateTimer = 0; FLP.saveSettings(); });
     $('chkMire').addEventListener('change', (e) => { mire = e.target.checked; });
@@ -261,6 +263,8 @@
       pctx.fillText(String(i + 1), x, y + 0.5);
     });
     $('activity').textContent = M.status === 'ok' ? `Activité : ${Math.round(M.activity * 100)} %` : '';
+    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: 'active', error: `indisponible (${M.poseError})` }[M.poseStatus];
+    $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
   }
 
   // ---------- mire et visualisation de la détection ----------
@@ -292,17 +296,26 @@
     for (let y = 0; y < M.gh; y++) {
       for (let x = 0; x < M.gw; x++) {
         const v = g[y * M.gw + x];
-        if (v <= 0) continue;
-        // en rouge : les cellules reconnues comme des pieds (effets qui en ont besoin)
-        // et en bleu clair celles reconnues comme des mains
-        const foot = M.feetFresh && M.feet[y * M.gw + x];
-        const hand = M.handsFresh && M.handMask[y * M.gw + x];
-        ctx.fillStyle = foot ? '#ff2d2d' : hand ? '#22d3ee' : '#39ff14';
-        ctx.globalAlpha = foot || hand ? 0.85 : v * 0.6;
+        if (v <= 0 && !(M.track && M.limbMask[y * M.gw + x])) continue;
+        // en rouge : les cellules retenues comme des pieds ; en bleu clair : comme des mains
+        const limb = M.track && M.limbMask[y * M.gw + x];
+        ctx.fillStyle = !limb ? '#39ff14' : M.track === 'feet' ? '#ff2d2d' : '#22d3ee';
+        ctx.globalAlpha = limb ? 0.85 : v * 0.6;
         ctx.fillRect(x * cw, y * ch, cw + 1, ch + 1);
       }
     }
     ctx.globalAlpha = 1;
+    // reconnaissance de pose : un cercle sur chaque main (ou pied) repérée
+    if (M.track && M.limbPose) {
+      const pts = M.points[M.track];
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 3;
+      for (let k = 0; k < pts.length; k += 2) {
+        ctx.beginPath();
+        ctx.arc(pts[k] * W, pts[k + 1] * H, Math.min(W, H) * 0.03, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
   }
 
   // ---------- entrées ----------
@@ -339,11 +352,12 @@
   function frame(t) {
     const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000));
     last = t;
+    // effets `limbs: true` : on ne suit que les mains (au mur) ou les pieds (au sol)
+    M.track = current && !mire && FLP.effects[index].limbs ? (S.surface === 'sol' ? 'feet' : 'hands') : null;
     M.update(dt);
     if (mire) drawMire();
     else if (current) {
-      // les effets `hands: true` ne reçoivent que les mouvements des mains (voir motion.computeHands)
-      current.update(dt, FLP.effects[index].hands ? M.handsView() : M);
+      current.update(dt, M.track ? M.limbs() : M);
       current.draw(ctx, W, H);
       if (debug) drawDebug();
       if (S.rotateMin > 0 && !menuOpen && !settingsOpen) {

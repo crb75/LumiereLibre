@@ -11,7 +11,7 @@
 
   FLP.register({
     id: 'hockey',
-    hands: true, // seules les mains comptent, pas le reste du corps
+    limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     name: 'Air hockey',
     desc: `Votre maillet vous suit : renvoyez le palet dans le but adverse. Premier à ${WIN} !`,
     icon: '🏒',

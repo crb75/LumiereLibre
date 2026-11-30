@@ -1,7 +1,7 @@
 // Saute-dalles : le sol est un damier de dalles vertes. Une ligne de dalles rouges le traverse,
 // il faut la franchir en sautant pour rejoindre l'autre bord sans poser le pied sur du rouge.
 // À chaque traversée réussie on repart dans l'autre sens, et les motifs se compliquent.
-// Comme pour la lave, seuls les pieds comptent (voir motion.computeFeet).
+// Comme pour la lave, seuls les pieds comptent (voir motion.limbs).
 (function () {
   const FLP = window.FLP;
   const LIVES = 3, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
@@ -41,6 +41,7 @@
     icon: '🟥',
     colors: ['#2f9e44', '#c92a2a'],
     surfaces: ['sol'],
+    limbs: true, // seuls les pieds comptent
     create(w, h) {
       const S = Math.min(w, h);
       const cols = Math.max(6, Math.round(w / (S / 6))), rows = Math.max(3, Math.round(h / (w / cols)));

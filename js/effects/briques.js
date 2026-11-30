@@ -28,7 +28,7 @@
 
   FLP.register({
     id: 'briques',
-    hands: true, // seules les mains comptent, pas le reste du corps
+    limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     name: 'Briques de lumière',
     desc: 'Guidez les briques qui tombent depuis les dalles et complétez des lignes.',
     icon: '🧱',

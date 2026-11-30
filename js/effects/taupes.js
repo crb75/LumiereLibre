@@ -8,7 +8,7 @@
 
   FLP.register({
     id: 'taupes',
-    hands: true, // seules les mains comptent, pas le reste du corps
+    limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     name: 'Tape-taupes',
     desc: `${ROUND} secondes pour taper un maximum de taupes. Les dorées valent ${GOLD_POINTS} points !`,
     icon: '🔨',
@@ -21,7 +21,7 @@
       const R = Math.min(cw * 0.3, ch * 0.34);
       const holes = [];
       for (let j = 0; j < rows; j++)
-        for (let i = 0; i < cols; i++) holes.push({ x: cw * (i + 0.5), y: top + ch * (j + 0.68), mole: null, rest: 0 });
+        for (let i = 0; i < cols; i++) holes.push({ x: cw * (i + 0.5), y: top + ch * (j + 0.68), mole: null, rest: 0, cov: false, was: false });
       const tufts = [];
       for (let i = 0; i < 90; i++) tufts.push({ x: FLP.rand(w), y: FLP.rand(h), s: FLP.rand(0.6, 1.3), ph: FLP.rand(FLP.TAU) });
       const P = [], labels = [];
@@ -156,6 +156,11 @@
           const progress = 1 - left / ROUND;
           let out = 0;
           for (const o of holes) {
+            const nx = o.x / w, ny = (o.y - R * 0.45) / h, kx = (R * 0.5) / w, ky = (R * 0.5) / h;
+            o.was = o.cov;
+            o.cov =
+              motion.sample(nx, ny) > 0.4 || motion.sample(nx - kx, ny) > 0.4 || motion.sample(nx + kx, ny) > 0.4 ||
+              motion.sample(nx, ny - ky) > 0.4 || motion.sample(nx, ny + ky) > 0.4;
             if (o.rest > 0) o.rest -= dt;
             const m = o.mole;
             if (!m) continue;
@@ -174,11 +179,8 @@
             }
             m.up = Math.min(1, m.up + dt / RISE);
             if (m.age < GRACE) continue;
-            const nx = o.x / w, ny = (o.y - R * 0.45) / h, kx = (R * 0.5) / w, ky = (R * 0.5) / h;
-            if (
-              motion.sample(nx, ny) > 0.4 || motion.sample(nx - kx, ny) > 0.4 || motion.sample(nx + kx, ny) > 0.4 ||
-              motion.sample(nx, ny - ky) > 0.4 || motion.sample(nx, ny + ky) > 0.4
-            ) whack(o);
+            // il faut arriver sur la taupe : une main ou un pied resté posé sur le trou ne compte pas
+            if (o.cov && !o.was) whack(o);
           }
           spawnIn -= dt;
           if (spawnIn <= 0 && out < 1 + Math.floor(progress * 3)) {
