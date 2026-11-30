@@ -279,6 +279,14 @@
   const visColor = (v) => (v >= 0.6 ? '#39ff14' : v >= 0.3 ? '#ffa94d' : '#ff5c5c');
   function drawSkeletons(pw, ph) {
     if (!S.pose || !M.track || M.poseStatus !== 'ok') return;
+    // les deux moitiés d'image présentées au modèle (elles se recouvrent) : gauche en jaune, droite en violet
+    pctx.lineWidth = 1;
+    pctx.setLineDash([4, 4]);
+    M.tiles.forEach((t, i) => {
+      pctx.strokeStyle = i ? '#b197fc' : '#ffd43b';
+      pctx.strokeRect(t.ax * pw + 1 + i, 1 + i, t.aw * pw - 2 - 2 * i, ph - 2 - 2 * i);
+    });
+    pctx.setLineDash([]);
     pctx.lineWidth = 2;
     pctx.font = '600 10px system-ui, sans-serif';
     pctx.textAlign = 'left';

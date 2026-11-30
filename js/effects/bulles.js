@@ -7,6 +7,7 @@
     desc: 'Éclatez un maximum de bulles !',
     icon: '🫧',
     colors: ['#7c4ddb', '#1b1147'],
+    limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     create(w, h, opts) {
       const wall = !!opts && opts.surface === 'mur'; // au mur, les bulles montent comme dans l'air
       const S = Math.min(w, h);

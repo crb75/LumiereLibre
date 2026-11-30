@@ -8,6 +8,7 @@
     desc: `${ROUND} secondes pour attraper le plus d'étoiles possible.`,
     icon: '⭐',
     colors: ['#f2b705', '#0d1238'],
+    limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     create(w, h) {
       const S = Math.min(w, h);
       const sky = [];
