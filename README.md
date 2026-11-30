@@ -218,7 +218,7 @@ pendant lesquelles les aiguilles clignotent.
 L'aiguille des minutes arrive quand celle des heures a fini son premier tour, celle des secondes au tour
 suivant. Les trois tournent à la même vitesse et partagent le cadran en trois parts égales, à un tiers de
 tour l'une de l'autre. Une nouvelle aiguille apparaît d'abord en pointillés, sans danger, le temps de la
-repérer. À chaque nouveau tour de l'aiguille des heures, toutes vont 10 % plus vite, jusqu'à deux fois et
+repérer. À chaque nouveau tour de l'aiguille des heures, toutes vont 20 % plus vite, jusqu'à deux fois et
 demie la vitesse du départ (un tour en 6 secondes).
 
 Le score est le temps tenu, affiché dans le guichet du cadran. Le temps ne compte que tant qu'il y a
