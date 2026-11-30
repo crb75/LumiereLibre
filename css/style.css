@@ -8,7 +8,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #000; color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
-#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+#stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
 .hidden { display: none !important; }
 
 .overlay { position: fixed; inset: 0; background: var(--bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: flex; flex-direction: column; gap: 24px; padding: 36px clamp(16px, 5vw, 64px); overflow-y: auto; }

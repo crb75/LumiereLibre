@@ -31,8 +31,18 @@
   }
 
   function resize() {
-    W = stage.width = Math.max(320, window.innerWidth);
-    H = stage.height = Math.max(200, window.innerHeight);
+    // L'image projetée remplit l'écran, ou prend le format choisi (réglage screenRatio) : elle est
+    // alors la plus grande possible, centrée, avec des bandes noires sur les côtés ou en haut et en bas.
+    const sw = Math.max(320, window.innerWidth), sh = Math.max(200, window.innerHeight);
+    const ratio = { '16:9': 16 / 9, '16:10': 1.6, '4:3': 4 / 3 }[S.screenRatio];
+    W = ratio ? Math.round(Math.min(sw, sh * ratio)) : sw;
+    H = ratio ? Math.round(Math.min(sh, sw / ratio)) : sh;
+    stage.width = W;
+    stage.height = H;
+    stage.style.width = W + 'px';
+    stage.style.height = H + 'px';
+    stage.style.left = Math.round((window.innerWidth - W) / 2) + 'px';
+    stage.style.top = Math.round((window.innerHeight - H) / 2) + 'px';
     startEffect(index);
   }
 
@@ -187,6 +197,15 @@
     $('selRotate').addEventListener('change', (e) => { S.rotateMin = Number(e.target.value); rotateTimer = 0; FLP.saveSettings(); });
     $('chkMire').addEventListener('change', (e) => { mire = e.target.checked; });
     $('chkDebug').addEventListener('change', (e) => { debug = e.target.checked; });
+    const showScreen = () => document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('on', b.dataset.screen === S.screenRatio));
+    showScreen();
+    document.querySelectorAll('[data-screen]').forEach((b) => b.addEventListener('click', () => {
+      if (S.screenRatio === b.dataset.screen) return;
+      S.screenRatio = b.dataset.screen;
+      FLP.saveSettings();
+      showScreen();
+      resize(); // l'effet en cours redémarre à la nouvelle taille
+    }));
     const showRatio = () => document.querySelectorAll('[data-ratio]').forEach((b) => b.classList.toggle('on', b.dataset.ratio === S.camRatio));
     showRatio();
     document.querySelectorAll('[data-ratio]').forEach((b) => b.addEventListener('click', () => {
@@ -445,7 +464,8 @@
 
   // ---------- entrées ----------
   function pointerToMotion(e) {
-    M.pointer(e.clientX / window.innerWidth, e.clientY / window.innerHeight);
+    const box = stage.getBoundingClientRect();
+    M.pointer((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
   }
   stage.addEventListener('pointermove', pointerToMotion);
   stage.addEventListener('pointerdown', pointerToMotion);
