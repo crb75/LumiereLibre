@@ -77,7 +77,7 @@ nombre de personnes vues) ou le mouvement seul (avec la raison).
 
 Chaque main et chaque pied est suivi d'une analyse à la suivante : sa position est lissée (elle ne tremble
 pas au repos, sans prendre de retard dans les gestes rapides), elle est prolongée sur sa lancée entre deux
-analyses et pendant un tiers de seconde si le modèle la perd de vue, et tout le trajet parcouru depuis
+analyses et pendant un cinquième de seconde si le modèle la perd de vue, et tout le trajet parcouru depuis
 l'image précédente compte, pour qu'un geste rapide ne saute pas par-dessus une cible. Une main doit être
 bien visible pour être prise en compte, mais elle reste suivie tant qu'elle est à peu près visible.
 

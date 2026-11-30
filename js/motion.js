@@ -58,7 +58,8 @@
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
   const VIS_NEW = 0.6, VIS_KEEP = 0.3; // visibilité pour apparaître, puis pour rester suivi (hystérésis)
   const GATE = 12; // au-delà de 12 cellules d'écart, ce n'est plus la même main
-  const HOLD = 0.35; // durée (s) pendant laquelle une main perdue de vue reste suivie
+  const HOLD = 0.2; // durée (s) pendant laquelle une main perdue de vue reste suivie
+  const SWAP = 40; // une main qui apparaît remplace un suivi perdu de vue à moins de 40 cellules
   const COAST = 0.12; // prolongation à vitesse constante : la vitesse s'éteint en 0,12 s environ
   const RADIUS2 = 4.5; // carré du rayon (cellules) du disque allumé par une main ou un pied
   // filtre « One Euro » : coupure basse au repos (anti-tremblement), relevée avec la vitesse (pas de retard)
@@ -458,7 +459,7 @@
             if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s });
           }
         }
-        this._follow(tracks[kind], now, kind === 'feet');
+        this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
         if (kind === this.track) this._record(list, tracks[kind], now);
       }
       this.skeletons = list;
@@ -504,7 +505,10 @@
     //  - Hystérésis : il faut être bien visible pour créer un suivi, beaucoup moins pour le prolonger.
     //  - La position est lissée par un filtre « One Euro » : fort au repos, léger en mouvement rapide.
     //  - Un suivi sans position reste en vie HOLD secondes (voir _limbs), le temps d'être retrouvé.
-    _follow(list, now, isFeet) {
+    //  - Un suivi perdu de vue ne doit pas faire une main en trop : il cède sa place à la main qui
+    //    apparaît près de lui, et il n'y a jamais plus de `cap` suivis (deux par personne en vue).
+    //    Un enregistrement réel (touche J) montrait sans cela autant de points fantômes que de mains.
+    _follow(list, now, isFeet, cap) {
       pairs.length = 0;
       for (let i = 0; i < list.length; i++) {
         const tr = list[i], k = this._ahead(tr, now - tr.t);
@@ -534,7 +538,24 @@
       }
       for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
       for (const c of cands) {
-        if (!c.used && c.s >= VIS_NEW) list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, id: ++trackId });
+        if (c.used || c.s < VIS_NEW) continue;
+        // une main ne peut pas être à deux endroits : la nouvelle remplace le suivi perdu le plus proche
+        let lost = -1, ld = SWAP;
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].t >= now) continue; // vu à cette analyse
+          const d = Math.hypot(list[i].x - c.x, list[i].y - c.y);
+          if (d < ld) {
+            ld = d;
+            lost = i;
+          }
+        }
+        if (lost >= 0) list.splice(lost, 1);
+        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, id: ++trackId });
+      }
+      // au-delà du plafond, on retire d'abord les suivis qui ne sont plus vus depuis le plus longtemps
+      if (cap > 0 && list.length > cap) {
+        list.sort((p, q) => q.t - p.t);
+        list.length = cap;
       }
       if (isFeet) for (const tr of list) if (tr.t === now) this._plant(tr, now);
     },
