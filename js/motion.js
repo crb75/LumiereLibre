@@ -71,6 +71,42 @@
   // distance de la position lissée, on ne la suit que mollement ; au-delà, le lissage se relâche (PULL)
   const NOISE = 2, PULL = 4;
   const alpha = (cut, dt) => 1 / (1 + 1 / (FLP.TAU * cut * dt));
+  // ---- Option « deux moitiés » (réglage S.split, voir _detectSplit) ----
+  // Le modèle repère mal une personne petite dans l'image, et encore plus mal la deuxième. Avec cette
+  // option, l'image lui est présentée en deux moitiés, gauche et droite, qui se recouvrent largement :
+  // chaque joueur y est vu plus grand, et chaque moitié a son propre modèle. x0, w : bande de l'image
+  // caméra couverte (0..1), fixée par rebuild() autour de la zone projetée ; ax, aw : la même, arrondie
+  // au pixel ; people : personnes vues à la dernière analyse.
+  const TILE = 0.7; // largeur d'une moitié, en fraction de la bande utile
+  const tiles = [0, 1].map(() => ({ x0: 0, w: 1, ax: 0, aw: 1, canvas: null, ctx: null, people: [] }));
+  let tileMid = 0.5; // une personne à gauche de cette abscisse appartient à la moitié gauche, sinon à la droite
+  let lander2 = null, makeLander = null, loading2 = false; // second modèle, chargé à la première utilisation
+
+  // Range un squelette trouvé dans une moitié : points ramenés au repère de l'image entière, centre et
+  // longueur du tronc, et boîte englobant la personne (elle sert à la masquer dans l'autre moitié et à
+  // reconnaître deux squelettes de la même personne).
+  function person(raw, ax, aw, aspect) {
+    const lm = [];
+    let score = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < raw.length; i++) {
+      const v = raw[i].visibility === undefined ? 1 : raw[i].visibility, x = ax + raw[i].x * aw, y = raw[i].y;
+      lm.push({ x, y, visibility: v });
+      score += v;
+      // la tête et le tronc toujours ; les bras et les jambes seulement là où on les voit
+      if (v < VIS_KEEP && i > 12 && i !== 23 && i !== 24) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    const px = (x1 - x0) * 0.08 + 0.01, py = (y1 - y0) * 0.08 + 0.01;
+    const size = Math.hypot(((lm[11].x + lm[12].x - lm[23].x - lm[24].x) / 2) * aspect, (lm[11].y + lm[12].y - lm[23].y - lm[24].y) / 2);
+    return {
+      lm, score, size, x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py,
+      cx: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4, cy: (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4,
+    };
+  }
+
   const journal = []; // voir _record
   let trackId = 0;
   let landmarker = null, poseNext = 0, poseLast = -1;
@@ -182,6 +218,17 @@
       inv.set([e - f * h, c * h - b, b * f - c * e, f * g - d, a - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d]);
       invSign = inv[0] * a + inv[1] * d + inv[2] * g < 0 ? -1 : 1; // signe du déterminant
       tracks.hands.length = tracks.feet.length = 0;
+      // option « deux moitiés » : bande de l'image caméra présentée au modèle, soit la zone projetée
+      // élargie de 30 % de chaque côté pour garder en entier un joueur qui se tient au bord
+      let lo = Math.min(x0, x1, x2, x3), hi = Math.max(x0, x1, x2, x3);
+      const pad = (hi - lo) * 0.3;
+      lo = FLP.clamp(lo - pad, 0, 1);
+      hi = FLP.clamp(hi + pad, 0, 1);
+      if (hi - lo < 0.2) (lo = 0), (hi = 1);
+      tiles[0].w = tiles[1].w = (hi - lo) * TILE;
+      tiles[0].x0 = lo;
+      tiles[1].x0 = hi - tiles[1].w;
+      tileMid = (lo + hi) / 2;
       warm = 5;
     },
 
@@ -372,6 +419,8 @@
     planted,
     coasting,
     journal,
+    tiles,
+    split: false, // la dernière analyse a-t-elle été faite en deux moitiés ?
     skeletons: [], // squelettes de la dernière analyse (33 points chacun, repère de l'image caméra, 0..1)
     poseMs: 0, // durée de la dernière analyse (ms)
     poseHz: 0, // cadence des analyses (par seconde, lissée)
@@ -404,8 +453,10 @@
           });
         try {
           landmarker = await make('GPU');
+          makeLander = () => make('GPU');
         } catch (e) {
           landmarker = await make('CPU'); // pas d'accélération graphique : plus lent, mais ça marche
+          makeLander = () => make('CPU');
         }
         this.poseStatus = 'ok';
       } catch (e) {
@@ -419,9 +470,10 @@
     // Analyse l'image caméra courante et met à jour le suivi des mains et des pieds.
     _detect() {
       const t0 = performance.now(), now = t0 / 1000;
-      let res;
+      const split = !!(S.split && lander2 && video.videoWidth && video.videoHeight);
+      let list;
       try {
-        res = landmarker.detectForVideo(video, t0);
+        list = split ? this._detectSplit() : landmarker.detectForVideo(video, t0).landmarks || [];
       } catch (e) {
         landmarker = null;
         this.poseError = e && e.message ? e.message : String(e);
@@ -429,7 +481,7 @@
         if (this.onStatus) this.onStatus(this.status);
         return;
       }
-      const list = res.landmarks || [];
+      this.split = split;
       for (const kind in PARTS) {
         cands.length = 0;
         for (const lm of list) {
@@ -473,6 +525,69 @@
       poseNext = t0 + Math.max(30, (end - t0) * 1.5);
     },
 
+    // Charge le second modèle de l'option « deux moitiés ». Tant qu'il n'est pas prêt, l'image entière
+    // continue d'être analysée par le premier.
+    async _loadSplit() {
+      loading2 = true;
+      try {
+        lander2 = await makeLander();
+      } catch (e) {
+        console.warn('Second modèle de pose indisponible :', e);
+        S.split = false; // on n'insiste pas
+      }
+      loading2 = false;
+    },
+
+    // Option « deux moitiés » : analyse chaque moitié de l'image avec son modèle et renvoie les
+    // squelettes trouvés, dans le repère de l'image entière.
+    _detectSplit() {
+      const vw = video.videoWidth, vh = video.videoHeight, aspect = vw / vh;
+      for (let i = 0; i < 2; i++) {
+        const T = tiles[i], sw = FLP.clamp(Math.round(T.w * vw), 2, vw), sx = FLP.clamp(Math.round(T.x0 * vw), 0, vw - sw);
+        const k = Math.min(1, 960 / sw), cw = Math.round(sw * k), ch = Math.round(vh * k);
+        if (!T.canvas) {
+          T.canvas = document.createElement('canvas');
+          T.ctx = T.canvas.getContext('2d');
+        }
+        if (T.canvas.width !== cw || T.canvas.height !== ch) {
+          T.canvas.width = cw;
+          T.canvas.height = ch;
+        }
+        T.ax = sx / vw;
+        T.aw = sw / vw;
+        T.ctx.drawImage(video, sx, 0, sw, vh, 0, 0, cw, ch);
+        // Une personne visible dans les deux moitiés serait analysée deux fois, pour rien. On masque
+        // donc (rectangle noir) celles que l'autre moitié voit déjà et qui lui appartiennent.
+        T.ctx.fillStyle = '#000';
+        for (const q of tiles[1 - i].people) {
+          if ((q.cx < tileMid ? 0 : 1) === i) continue;
+          T.ctx.fillRect(((q.x0 - T.ax) / T.aw) * cw, q.y0 * ch, ((q.x1 - q.x0) / T.aw) * cw, (q.y1 - q.y0) * ch);
+        }
+        const res = (i ? lander2 : landmarker).detectForVideo(T.canvas, performance.now());
+        T.people.length = 0;
+        for (const raw of res.landmarks || []) if (raw.length >= 33) T.people.push(person(raw, T.ax, T.aw, aspect));
+      }
+      // Une personne vue par les deux moitiés (pas encore masquée) n'est gardée qu'une fois, la mieux
+      // vue : deux squelettes dont les troncs se superposent, ou dont l'un est presque entièrement
+      // dans la boîte de l'autre, sont la même personne.
+      const keep = [];
+      for (const T of tiles) {
+        for (const q of T.people) {
+          let dup = -1;
+          for (let j = 0; j < keep.length; j++) {
+            const o = keep[j];
+            const ix = Math.min(o.x1, q.x1) - Math.max(o.x0, q.x0), iy = Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0);
+            const small = Math.min((o.x1 - o.x0) * (o.y1 - o.y0), (q.x1 - q.x0) * (q.y1 - q.y0));
+            const inside = ix > 0 && iy > 0 && ix * iy > 0.6 * small;
+            if (inside || Math.hypot((o.cx - q.cx) * aspect, o.cy - q.cy) < 0.5 * Math.max(o.size, q.size, 0.05)) dup = j;
+          }
+          if (dup < 0) keep.push(q);
+          else if (q.score > keep[dup].score) keep[dup] = q;
+        }
+      }
+      return keep.map((q) => q.lm);
+    },
+
     // Journal des dernières analyses, pour comprendre après coup un défaut de suivi (voir M.journal).
     // Par analyse : les squelettes vus (centre du tronc, poignets ou chevilles avec leur visibilité, dans
     // l'image caméra), les positions retenues (cellules, visibilité) et les suivis (identifiant, position,
@@ -483,7 +598,11 @@
       journal.push({
         t: r(now),
         ms: Math.round(performance.now() - now * 1000),
+        split: this.split ? tiles.map((T) => [r(T.ax), r(T.aw), T.people.length]) : 0,
         people: list.map((lm) => ({
+          // longueur du tronc (en largeurs d'image pour x, hauteurs pour y) et visibilité moyenne des 33 points
+          size: [r((lm[11].x + lm[12].x - lm[23].x - lm[24].x) / 2), r((lm[11].y + lm[12].y - lm[23].y - lm[24].y) / 2)],
+          vis: r(lm.reduce((s, p) => s + (p.visibility === undefined ? 1 : p.visibility), 0) / lm.length),
           torso: [r((lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4), r((lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4)],
           ends: ends.map((i) => [r(lm[i].x), r(lm[i].y), r(lm[i].visibility === undefined ? 1 : lm[i].visibility)]),
         })),
@@ -605,6 +724,7 @@
       if (kind !== limbKind) lg.fill(0); // on vient de passer des mains aux pieds, ou l'inverse
       limbKind = kind;
       if (S.pose && this.poseStatus === 'off') this.loadPose();
+      if (S.pose && S.split && landmarker && !lander2 && !loading2) this._loadSplit();
       if (S.pose && landmarker) {
         if (newFrame && performance.now() >= poseNext) this._detect();
         unseen += dt;

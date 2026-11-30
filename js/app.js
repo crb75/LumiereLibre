@@ -163,6 +163,7 @@
     $('chkSound').checked = S.sound;
     $('chkPose').checked = S.pose;
     $('chkAim').checked = S.aim;
+    $('chkSplit').checked = S.split;
     $('selRotate').value = String(S.rotateMin);
     $('valThr').textContent = `(seuil ${S.threshold})`;
     $('valPersist').textContent = `(${Number(S.persist).toFixed(2)} s)`;
@@ -180,6 +181,7 @@
     $('chkFlipH').addEventListener('change', (e) => { S.flipH = e.target.checked; M.rebuild(); FLP.saveSettings(); });
     $('chkFlipV').addEventListener('change', (e) => { S.flipV = e.target.checked; M.rebuild(); FLP.saveSettings(); });
     $('chkPose').addEventListener('change', (e) => { S.pose = e.target.checked; FLP.saveSettings(); });
+    $('chkSplit').addEventListener('change', (e) => { S.split = e.target.checked; FLP.saveSettings(); });
     $('chkAim').addEventListener('change', (e) => { S.aim = e.target.checked; FLP.saveSettings(); });
     $('chkSound').addEventListener('change', (e) => { S.sound = e.target.checked; FLP.saveSettings(); });
     $('selRotate').addEventListener('change', (e) => { S.rotateMin = Number(e.target.value); rotateTimer = 0; FLP.saveSettings(); });
@@ -281,6 +283,16 @@
   const visColor = (v) => (v >= 0.6 ? '#39ff14' : v >= 0.3 ? '#ffa94d' : '#ff5c5c');
   function drawSkeletons(pw, ph) {
     if (!S.pose || !M.track || M.poseStatus !== 'ok') return;
+    if (M.split) {
+      // option « deux moitiés » : les deux bandes présentées au modèle, gauche en jaune, droite en violet
+      pctx.lineWidth = 1;
+      pctx.setLineDash([4, 4]);
+      M.tiles.forEach((t, i) => {
+        pctx.strokeStyle = i ? '#b197fc' : '#ffd43b';
+        pctx.strokeRect(t.ax * pw + 1 + i, 1 + i, t.aw * pw - 2 - 2 * i, ph - 2 - 2 * i);
+      });
+      pctx.setLineDash([]);
+    }
     pctx.font = '600 10px system-ui, sans-serif';
     pctx.textAlign = 'left';
     pctx.textBaseline = 'middle';
@@ -433,7 +445,7 @@
   // pour examiner après coup un défaut de suivi. À faire juste après avoir vu le défaut.
   function saveJournal() {
     const data = {
-      quand: new Date().toISOString(), suivi: M.track, surface: S.surface, pose: M.poseStatus,
+      quand: new Date().toISOString(), deuxMoities: S.split, suivi: M.track, surface: S.surface, pose: M.poseStatus,
       camera: [M.video.videoWidth, M.video.videoHeight], ecran: [W, H], coins: S.quad, miroirs: [S.flipH, S.flipV],
       analyses: M.journal,
     };

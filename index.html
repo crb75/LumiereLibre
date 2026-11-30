@@ -59,6 +59,8 @@
     </label>
     <label class="row check"><input type="checkbox" id="chkPose"> Suivre les mains (mur) et les pieds (sol) par reconnaissance de pose</label>
     <p class="hint">Dans les jeux, seules les mains ou les pieds comptent. Décochez si l'ordinateur peine : le tri se fait alors sur le mouvement seul, moins précis. Pendant un jeu, l'aperçu montre le squelette vu par le modèle, avec un gros point par main et par pied : vert = bien visible, orange = douteux, rouge = deviné (ignoré par le jeu). <span id="poseStatus"></span></p>
+    <label class="row check"><input type="checkbox" id="chkSplit"> Deux joueurs : analyser l'image en deux moitiés (à l'essai)</label>
+    <p class="hint">À cocher si un seul des deux joueurs est reconnu. Chaque joueur est cherché dans sa moitié d'image, encadrée en pointillés dans l'aperçu. Plus lent.</p>
     <label class="row check"><input type="checkbox" id="chkAim"> Afficher un point rouge sur chaque main ou pied suivi, pour viser</label>
     <label class="row check"><input type="checkbox" id="chkSound"> Sons</label>
     <div class="row two">
