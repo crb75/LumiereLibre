@@ -61,7 +61,13 @@
   const COAST = 0.12; // prolongation à vitesse constante : la vitesse s'éteint en 0,12 s environ
   const RADIUS2 = 4.5; // carré du rayon (cellules) du disque allumé par une main ou un pied
   // filtre « One Euro » : coupure basse au repos (anti-tremblement), relevée avec la vitesse (pas de retard)
-  const MIN_CUT = 1.5, BETA = 0.2, D_CUT = 3;
+  const MIN_CUT = 0.3, BETA = 0.05, D_CUT = 1;
+  // vitesse (cellules par seconde) sous laquelle une main est tenue pour immobile : en dessous, ce qui
+  // bouge est le tremblement de la mesure, qui ne doit ni relâcher le lissage ni prolonger la position
+  const REST = 10;
+  // la mesure tremble de moins de NOISE cellules autour de la vraie position : tant qu'elle reste à cette
+  // distance de la position lissée, on ne la suit que mollement ; au-delà, le lissage se relâche (PULL)
+  const NOISE = 2, PULL = 4;
   const alpha = (cut, dt) => 1 / (1 + 1 / (FLP.TAU * cut * dt));
   let landmarker = null, poseNext = 0, poseLast = -1;
   let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
@@ -456,7 +462,8 @@
     // Position d'un suivi `age` secondes après sa dernière observation : il continue sur sa lancée,
     // de moins en moins vite. Un pied posé ne bouge pas.
     _ahead(tr, age) {
-      return tr.planted ? 0 : COAST * (1 - Math.exp(-Math.max(0, age) / COAST));
+      const go = FLP.clamp(Math.hypot(tr.vx, tr.vy) / REST - 1, 0, 1); // pas de lancée pour une main immobile
+      return tr.planted ? 0 : go * COAST * (1 - Math.exp(-Math.max(0, age) / COAST));
     },
 
     // Rattache les positions trouvées par l'analyse (cands) aux mains ou pieds déjà suivis (list).
@@ -484,7 +491,8 @@
         const ad = alpha(D_CUT, dt);
         tr.dx += ad * ((c.x - ox) / dt - tr.dx);
         tr.dy += ad * ((c.y - oy) / dt - tr.dy);
-        const a = alpha(MIN_CUT + BETA * Math.hypot(tr.dx, tr.dy), dt);
+        const gap = Math.hypot(c.x - ox, c.y - oy);
+        const a = alpha(MIN_CUT + BETA * Math.max(0, Math.hypot(tr.dx, tr.dy) - REST) + PULL * Math.max(0, gap - NOISE), dt);
         tr.x += a * (c.x - ox);
         tr.y += a * (c.y - oy);
         tr.vx += 0.6 * ((tr.x - ox) / dt - tr.vx);
