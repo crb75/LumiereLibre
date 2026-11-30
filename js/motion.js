@@ -52,7 +52,8 @@
   const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
   // Suivi de chaque main et de chaque pied d'une analyse à la suivante (voir _follow). Positions en cellules.
   // { x, y : position lissée ; dx, dy : dérivée lissée (filtre) ; vx, vy : vitesse ; t : dernier instant vu ;
-  //   px, py, pt : dernière position peinte et son instant ; hist, planted : pieds posés }
+  //   px, py, pt : dernière position peinte et son instant ; hist, planted : pieds posés ;
+  //   side : gauche ou droite ; ox, oy : centre du tronc de la personne à qui elle appartient }
   const tracks = { hands: [], feet: [] };
   const cands = [], pairs = [];
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
@@ -78,11 +79,12 @@
   // de la zone projetée ; ax, aw : la même, arrondie au pixel ; people : personnes vues à la dernière analyse.
   const TILE = 0.7; // largeur d'une moitié, en fraction de la bande utile
   const tiles = [0, 1].map(() => ({ x0: 0, w: 1, ax: 0, aw: 1, canvas: null, ctx: null, people: [] }));
+  let aspect = 16 / 9; // largeur / hauteur de l'image caméra
   let tileMid = 0.5; // une personne à gauche de cette abscisse appartient à la moitié gauche, sinon à la droite
 
   // Range un squelette trouvé dans une moitié : points ramenés au repère de l'image entière, centre
   // du tronc, et boîte englobant la tête et le tronc (elle sert à masquer la personne dans l'autre moitié).
-  function person(raw, ax, aw) {
+  function person(raw, ax, aw, aspect) {
     const lm = [];
     let score = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < raw.length; i++) {
@@ -96,8 +98,10 @@
       if (y > y1) y1 = y;
     }
     const px = (x1 - x0) * 0.2 + 0.01, py = (y1 - y0) * 0.2 + 0.01;
+    // taille : longueur du tronc (milieu des épaules -> milieu des hanches), en hauteurs d'image
+    const size = Math.hypot(((lm[11].x + lm[12].x - lm[23].x - lm[24].x) / 2) * aspect, (lm[11].y + lm[12].y - lm[23].y - lm[24].y) / 2);
     return {
-      lm, score, x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py,
+      lm, score, size, x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py,
       cx: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4, cy: (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4,
     };
   }
@@ -464,6 +468,7 @@
       const t0 = performance.now(), now = t0 / 1000;
       const vw = video.videoWidth, vh = video.videoHeight;
       if (!vw || !vh) return;
+      aspect = vw / vh;
       try {
         for (let i = 0; i < 2; i++) {
           const T = tiles[i], sw = FLP.clamp(Math.round(T.w * vw), 2, vw), sx = FLP.clamp(Math.round(T.x0 * vw), 0, vw - sw);
@@ -488,7 +493,7 @@
           }
           const res = landers[i].detectForVideo(T.canvas, performance.now());
           T.people.length = 0;
-          for (const raw of res.landmarks || []) if (raw.length >= 33) T.people.push(person(raw, T.ax, T.aw));
+          for (const raw of res.landmarks || []) if (raw.length >= 33) T.people.push(person(raw, T.ax, T.aw, vw / vh));
         }
       } catch (e) {
         landers = null;
@@ -497,20 +502,27 @@
         if (this.onStatus) this.onStatus(this.status);
         return;
       }
-      // une personne vue par les deux moitiés (pas encore masquée) n'est gardée qu'une fois : la mieux vue
+      // Une même personne peut ressortir en double : vue par les deux moitiés (pas encore masquée), ou
+      // deux fois par le même modèle. Deux squelettes dont les troncs se superposent (centres à moins
+      // d'un demi-tronc l'un de l'autre) n'en font qu'un : on garde le mieux vu.
       const list = [];
       for (const T of tiles) {
         for (const q of T.people) {
           let dup = -1;
-          for (let j = 0; j < list.length; j++) if (Math.abs(list[j].cx - q.cx) < 0.06 && Math.abs(list[j].cy - q.cy) < 0.1) dup = j;
+          for (let j = 0; j < list.length; j++) {
+            const o = list[j];
+            if (Math.hypot(((o.cx - q.cx) * vw) / vh, o.cy - q.cy) < 0.5 * Math.max(o.size, q.size, 0.05)) dup = j;
+          }
           if (dup < 0) list.push(q);
           else if (q.score > list[dup].score) list[dup] = q;
         }
       }
       for (const kind in PARTS) {
         cands.length = 0;
-        for (const { lm } of list) {
-          for (const ids of PARTS[kind]) {
+        for (const who of list) {
+          const lm = who.lm;
+          for (let side = 0; side < 2; side++) {
+            const ids = PARTS[kind][side];
             // moyenne des points de la main (ou du pied), pondérée par leur visibilité : un point qui
             // devient visible ou cesse de l'être ne fait pas sauter la position
             let x = 0, y = 0, n = 0, s = 0;
@@ -533,10 +545,10 @@
             if (S.flipH) u = 1 - u;
             if (S.flipV) v = 1 - v;
             // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
-            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s });
+            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, who, side });
           }
         }
-        this._follow(tracks[kind], now, kind === 'feet');
+        this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
       }
       this.skeletons = list.map((q) => q.lm);
       this.poseCount = list.length;
@@ -561,11 +573,12 @@
     //  - Hystérésis : il faut être bien visible pour créer un suivi, beaucoup moins pour le prolonger.
     //  - La position est lissée par un filtre « One Euro » : fort au repos, léger en mouvement rapide.
     //  - Un suivi sans position reste en vie HOLD secondes (voir _limbs), le temps d'être retrouvé.
-    _follow(list, now, isFeet) {
+    //  - cap : nombre maximal de suivis (deux par personne en vue).
+    _follow(list, now, isFeet, cap) {
       // deux positions presque confondues (la même main vue par les deux moitiés d'image) n'en font qu'une
       for (let j = 1; j < cands.length; j++) {
         for (let i = 0; i < j; i++) {
-          if (cands[i].used || Math.hypot(cands[i].x - cands[j].x, cands[i].y - cands[j].y) >= 2) continue;
+          if (cands[i].used || Math.hypot(cands[i].x - cands[j].x, cands[i].y - cands[j].y) >= 3) continue;
           if (cands[j].s > cands[i].s) cands[i].s = cands[j].s;
           cands[j].used = true;
           break;
@@ -597,10 +610,29 @@
         tr.vx += 0.6 * ((tr.x - ox) / dt - tr.vx);
         tr.vy += 0.6 * ((tr.y - oy) / dt - tr.vy);
         tr.t = now;
+        tr.side = c.side;
+        tr.ox = c.who.cx;
+        tr.oy = c.who.cy;
       }
       for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
       for (const c of cands) {
-        if (!c.used && c.s >= VIS_NEW) list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false });
+        if (c.used || c.s < VIS_NEW) continue;
+        // Cette main n'a pu être rattachée à aucun suivi (elle a sauté trop loin). Si un suivi perdu
+        // de vue était la même main (même côté) de la même personne (tronc au même endroit), il est
+        // remplacé : sinon la personne aurait un instant une main en trop.
+        const reach = 0.6 * Math.max(c.who.size, 0.05);
+        for (let i = list.length - 1; i >= 0; i--) {
+          const tr = list[i];
+          if (tr.t < now && tr.side === c.side && Math.hypot((tr.ox - c.who.cx) * aspect, tr.oy - c.who.cy) < reach) list.splice(i, 1);
+        }
+        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, side: c.side, ox: c.who.cx, oy: c.who.cy });
+      }
+      // Jamais plus de deux mains par personne en vue. Quand une main saute trop loin pour être
+      // rattachée à son suivi, un nouveau suivi démarre : l'ancien, qui continuait sur sa lancée,
+      // ferait une main en trop. On retire donc d'abord ceux qui ne sont plus vus depuis le plus longtemps.
+      if (cap > 0 && list.length > cap) {
+        list.sort((p, q) => q.t - p.t);
+        list.length = cap;
       }
       if (isFeet) for (const tr of list) if (tr.t === now) this._plant(tr, now);
     },
