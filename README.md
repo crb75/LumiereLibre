@@ -94,7 +94,9 @@ En contrepartie, un joueur placé exactement sur l'objet ne le fait repartir qu'
 
 Des taupes sortent de leurs trous pendant 45 secondes : il faut les taper (du pied au sol, de la main au mur)
 avant qu'elles ne replongent. Une taupe vaut 1 point, une taupe dorée, plus rare et plus furtive, en vaut 3.
-La partie accélère : les taupes restent de moins en moins longtemps et sortent jusqu'à trois à la fois.
+Une fois sur cinq, ce n'est pas une taupe qui sort mais une licorne ou un T-rex : les taper fait perdre
+2 points (le score ne descend pas sous zéro), il faut donc les laisser replonger.
+La partie accélère : les animaux restent de moins en moins longtemps et sortent jusqu'à trois à la fois.
 Une taupe ne peut être tapée qu'une fois complètement sortie, et il faut arriver sur elle : une main ou un
 pied resté posé sur le trou ne marque pas.
 

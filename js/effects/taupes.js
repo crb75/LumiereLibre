@@ -1,16 +1,18 @@
 // Tape-taupes : des taupes sortent de leurs trous, il faut les taper avant qu'elles ne replongent.
 // La partie accélère : les taupes restent moins longtemps et sortent à plusieurs. Les dorées valent 3 points.
+// Parfois, c'est une licorne ou un T-rex qui sort : les taper fait perdre 2 points.
 (function () {
   const FLP = window.FLP;
   const ROUND = 45, PAUSE = 8;
   const RISE = 0.2, GRACE = 0.6; // durée de sortie, puis délai avant qu'une taupe puisse être tapée
   const GOLD_CHANCE = 0.12, GOLD_POINTS = 3;
+  const INTRUDER_CHANCE = 0.2, PENALTY = 2; // une sortie sur cinq est une licorne ou un T-rex
 
   FLP.register({
     id: 'taupes',
     limbs: true, // on joue avec les mains au mur, avec les pieds au sol
     name: 'Tape-taupes',
-    desc: `${ROUND} secondes pour taper un maximum de taupes. Les dorées valent ${GOLD_POINTS} points !`,
+    desc: `${ROUND} secondes pour taper un maximum de taupes. Mais pas la licorne ni le T-rex : ${PENALTY} points en moins !`,
     icon: '🔨',
     colors: ['#5c940d', '#5a3a1e'],
     create(w, h) {
@@ -31,10 +33,11 @@
         const free = holes.filter((o) => !o.mole && o.rest <= 0);
         if (!free.length) return;
         const o = free[Math.floor(FLP.rand(free.length))];
-        const gold = Math.random() < GOLD_CHANCE;
+        const kind = Math.random() < INTRUDER_CHANCE ? (Math.random() < 0.5 ? 'licorne' : 'trex') : 'taupe';
+        const gold = kind === 'taupe' && Math.random() < GOLD_CHANCE;
         const stay = (2.4 - 1.1 * progress) * (gold ? 0.65 : 1);
-        o.mole = { age: 0, stay, up: 0, state: 'up', t: 0, gold };
-        FLP.sound.play(gold ? 500 : 260, 0.08, 'sine', 0.06, 1.6);
+        o.mole = { age: 0, stay, up: 0, state: 'up', t: 0, gold, kind };
+        FLP.sound.play(gold ? 500 : kind === 'trex' ? 150 : kind === 'licorne' ? 620 : 260, 0.08, 'sine', 0.06, 1.6);
       }
 
       function hide(o) {
@@ -43,17 +46,161 @@
       }
 
       function whack(o) {
-        const m = o.mole, pts = m.gold ? GOLD_POINTS : 1;
-        score += pts;
+        const m = o.mole, bad = m.kind !== 'taupe', pts = bad ? -PENALTY : m.gold ? GOLD_POINTS : 1;
+        score = Math.max(0, score + pts); // le score ne descend pas sous zéro
         m.state = 'hit';
         m.t = 0;
-        FLP.sound.play(m.gold ? 700 : 220, 0.14, 'square', 0.14, m.gold ? 1.8 : 0.5);
+        if (bad) FLP.sound.play(140, 0.35, 'sawtooth', 0.18, 0.5);
+        else FLP.sound.play(m.gold ? 700 : 220, 0.14, 'square', 0.14, m.gold ? 1.8 : 0.5);
         const hy = o.y - R * 0.5;
         for (let j = 0; j < 14; j++) {
           const a = FLP.rand(FLP.TAU), sp = S * FLP.rand(0.1, 0.4);
-          P.push({ x: o.x, y: hy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, gold: m.gold });
+          P.push({ x: o.x, y: hy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, gold: m.gold, bad });
         }
-        labels.push({ x: o.x, y: hy - R * 0.6, text: `+${pts}`, life: 1, gold: m.gold });
+        labels.push({ x: o.x, y: hy - R * 0.6, text: bad ? `−${PENALTY}` : `+${pts}`, life: 1, gold: m.gold, bad });
+      }
+
+      // yeux : des points, ou des croix quand l'animal vient d'être tapé
+      function eyes(ctx, x, ey, gap, e, hit) {
+        ctx.strokeStyle = ctx.fillStyle = '#1b1210';
+        ctx.lineWidth = Math.max(2, R * 0.07);
+        ctx.lineCap = 'round';
+        for (const sx of [-1, 1]) {
+          const ex = x + sx * gap;
+          ctx.beginPath();
+          if (hit) {
+            ctx.moveTo(ex - e, ey - e);
+            ctx.lineTo(ex + e, ey + e);
+            ctx.moveTo(ex + e, ey - e);
+            ctx.lineTo(ex - e, ey + e);
+            ctx.stroke();
+          } else {
+            ctx.arc(ex, ey, e, 0, FLP.TAU);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Licorne : tête blanche, corne dorée, crinière arc-en-ciel.
+      function drawUnicorn(ctx, x, cy, hit) {
+        // crinière, derrière la tête
+        ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#da77f2'].forEach((c, i) => {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.ellipse(x + R * 0.6, cy - R * 0.5 + i * R * 0.3, R * 0.3, R * 0.2, 0.5, 0, FLP.TAU);
+          ctx.fill();
+        });
+        // corne
+        ctx.fillStyle = '#ffd43b';
+        ctx.beginPath();
+        ctx.moveTo(x - R * 0.16, cy - R * 0.66);
+        ctx.lineTo(x, cy - R * 1.55);
+        ctx.lineTo(x + R * 0.16, cy - R * 0.66);
+        ctx.fill();
+        ctx.strokeStyle = '#e8a700';
+        ctx.lineWidth = Math.max(1.5, R * 0.04);
+        ctx.beginPath();
+        for (let i = 1; i <= 3; i++) {
+          const k = i / 4, hw = R * 0.16 * (1 - k), yy = cy - R * 0.66 - k * R * 0.89;
+          ctx.moveTo(x - hw, yy);
+          ctx.lineTo(x + hw, yy - R * 0.08);
+        }
+        ctx.stroke();
+        // oreilles
+        ctx.fillStyle = hit ? '#ffe3e3' : '#f8f9fa';
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(x + sx * R * 0.25, cy - R * 0.6);
+          ctx.lineTo(x + sx * R * 0.52, cy - R * 1.05);
+          ctx.lineTo(x + sx * R * 0.62, cy - R * 0.45);
+          ctx.fill();
+        }
+        // tête et cou
+        ctx.beginPath();
+        ctx.ellipse(x, cy, R * 0.68, R * 0.76, 0, Math.PI, FLP.TAU);
+        ctx.lineTo(x + R * 0.68, cy + R * 2);
+        ctx.lineTo(x - R * 0.68, cy + R * 2);
+        ctx.closePath();
+        ctx.fill();
+        // museau rose et naseaux
+        ctx.fillStyle = '#ffc9de';
+        ctx.beginPath();
+        ctx.ellipse(x, cy + R * 0.3, R * 0.5, R * 0.3, 0, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#c2255c';
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.ellipse(x + sx * R * 0.18, cy + R * 0.28, R * 0.05, R * 0.08, 0, 0, FLP.TAU);
+          ctx.fill();
+        }
+        eyes(ctx, x, cy - R * 0.2, R * 0.32, R * 0.1, hit);
+      }
+
+      // T-rex : grosse tête verte, arcades menaçantes, rangée de dents.
+      function drawTrex(ctx, x, cy, hit) {
+        const green = hit ? '#d8f5a2' : '#5c940d', dark = '#3d6b0a';
+        ctx.fillStyle = green;
+        ctx.beginPath();
+        ctx.ellipse(x, cy - R * 0.1, R * 0.74, R * 0.66, 0, Math.PI, FLP.TAU);
+        ctx.lineTo(x + R * 0.74, cy + R * 2);
+        ctx.lineTo(x - R * 0.74, cy + R * 2);
+        ctx.closePath();
+        ctx.fill();
+        // bosses au-dessus des yeux
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(x + sx * R * 0.36, cy - R * 0.5, R * 0.26, 0, FLP.TAU);
+          ctx.fill();
+        }
+        // taches
+        ctx.fillStyle = dark;
+        for (const [dx, dy, r] of [[-0.5, 0.05, 0.07], [0.52, -0.02, 0.06], [0, -0.62, 0.06], [-0.2, 0.0, 0.04], [0.25, 0.08, 0.05]]) {
+          ctx.beginPath();
+          ctx.arc(x + dx * R, cy + dy * R, r * R, 0, FLP.TAU);
+          ctx.fill();
+        }
+        // gueule ouverte et dents
+        ctx.fillStyle = '#7a1c1c';
+        ctx.beginPath();
+        ctx.roundRect(x - R * 0.6, cy + R * 0.22, R * 1.2, R * 0.42, R * 0.12);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const tx = x - R * 0.6 + i * R * 0.2;
+          ctx.moveTo(tx, cy + R * 0.22);
+          ctx.lineTo(tx + R * 0.1, cy + R * 0.42);
+          ctx.lineTo(tx + R * 0.2, cy + R * 0.22);
+          ctx.moveTo(tx, cy + R * 0.64);
+          ctx.lineTo(tx + R * 0.1, cy + R * 0.48);
+          ctx.lineTo(tx + R * 0.2, cy + R * 0.64);
+        }
+        ctx.fill();
+        // naseaux
+        ctx.fillStyle = dark;
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(x + sx * R * 0.14, cy + R * 0.08, R * 0.045, 0, FLP.TAU);
+          ctx.fill();
+        }
+        // yeux jaunes, sourcils froncés
+        if (!hit) {
+          ctx.fillStyle = '#ffe066';
+          for (const sx of [-1, 1]) {
+            ctx.beginPath();
+            ctx.arc(x + sx * R * 0.36, cy - R * 0.45, R * 0.15, 0, FLP.TAU);
+            ctx.fill();
+          }
+        }
+        eyes(ctx, x, cy - R * 0.45, R * 0.36, R * 0.07, hit);
+        ctx.strokeStyle = dark;
+        ctx.lineWidth = R * 0.08;
+        ctx.beginPath();
+        for (const sx of [-1, 1]) {
+          ctx.moveTo(x + sx * R * 0.56, cy - R * 0.72);
+          ctx.lineTo(x + sx * R * 0.2, cy - R * 0.56);
+        }
+        ctx.stroke();
       }
 
       function drawMole(ctx, o) {
@@ -67,6 +214,11 @@
         ctx.rect(x - R * 1.4, y - R * 2.4, R * 2.8, R * 2.4);
         ctx.ellipse(x, y, R, R * 0.45, 0, 0, FLP.TAU);
         ctx.clip();
+        if (m.kind !== 'taupe') {
+          (m.kind === 'licorne' ? drawUnicorn : drawTrex)(ctx, x, cy, hit);
+          ctx.restore();
+          return;
+        }
         const fur = hit ? '#fff3bf' : m.gold ? '#f5b921' : '#8d5a3b';
         const dark = m.gold ? '#b97a00' : '#5f3a22';
         if (m.gold && !hit) {
@@ -224,7 +376,7 @@
             ctx.stroke();
           }
           for (const p of P) {
-            ctx.fillStyle = p.gold ? `rgba(255,224,102,${p.life})` : `rgba(255,255,255,${p.life})`;
+            ctx.fillStyle = p.bad ? `rgba(255,107,107,${p.life})` : p.gold ? `rgba(255,224,102,${p.life})` : `rgba(255,255,255,${p.life})`;
             ctx.beginPath();
             ctx.arc(p.x, p.y, S * 0.01 * p.life + 1, 0, FLP.TAU);
             ctx.fill();
@@ -233,7 +385,7 @@
           ctx.textBaseline = 'middle';
           ctx.font = `800 ${Math.round(S * 0.07)}px system-ui, sans-serif`;
           for (const l of labels) {
-            ctx.fillStyle = l.gold ? `rgba(255,212,59,${l.life})` : `rgba(255,255,255,${l.life})`;
+            ctx.fillStyle = l.bad ? `rgba(255,107,107,${l.life})` : l.gold ? `rgba(255,212,59,${l.life})` : `rgba(255,255,255,${l.life})`;
             ctx.fillText(l.text, l.x, l.y);
           }
           ctx.fillStyle = 'rgba(255,255,255,0.9)';
