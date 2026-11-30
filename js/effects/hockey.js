@@ -36,6 +36,7 @@
         sa: 0, sc: 0, sw: 0, n: 0, glow: 0,
       }));
       const trail = [], P = [];
+      const seen = []; // positions du palet sur la dernière demi-seconde : a, c, instant
       const score = [0, 0];
       let hold = SERVE, goalT = 0, lastGoal = -1, pause = 0, winner = -1, time = 0, bumpSound = 0;
 
@@ -81,7 +82,10 @@
       function onHit(nx, ny) {
         const x = nx * w, y = ny * h;
         const a = horiz ? x : y, c = horiz ? y : x;
-        if ((a - puck.a) ** 2 + (c - puck.c) ** 2 < IGNORE2) return;
+        // La caméra voit le palet projeté avec un temps de retard : on ignore ce qui bouge autour
+        // de lui, mais aussi le long du chemin qu'il vient de parcourir. Sans cela, c'est le palet
+        // qui entraîne le maillet du camp qu'il traverse.
+        for (let i = 0; i < seen.length; i += 3) if ((a - seen[i]) ** 2 + (c - seen[i + 1]) ** 2 < IGNORE2) return;
         const m = mallets[a < L / 2 ? 0 : 1];
         const k = Math.exp(-((a - m.a) ** 2 + (c - m.c) ** 2) / SIGMA2) + 0.02;
         m.sa += a * k;
@@ -92,6 +96,8 @@
 
       function moveMallets(dt, motion) {
         for (const m of mallets) m.sa = m.sc = m.sw = m.n = 0;
+        seen.push(puck.a, puck.c, time);
+        while (time - seen[2] > 0.5) seen.splice(0, 3);
         motion.forEachHit(onHit);
         for (const m of mallets) {
           if (m.n >= 2) {

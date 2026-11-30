@@ -65,8 +65,9 @@ dans l'image de la caméra les poignets et les chevilles de 4 personnes au plus.
 agit là où la caméra le voit sur l'image projetée, qu'il bouge ou non, et la projection elle-même ne peut
 plus être prise pour un joueur. Le modèle se charge au premier jeu lancé (une vingtaine de Mo, lus sur le
 disque) ; son état est indiqué dans **Caméra & calibration**. Avec l'affichage de la détection (`D`), un
-cercle blanc entoure chaque main ou pied repéré, et les cellules actives sont en bleu clair (mains) ou en
-rouge (pieds).
+cercle blanc entoure chaque main ou pied repéré, les cellules actives sont en bleu clair (mains) ou en
+rouge (pieds), et une ligne en bas de l'image dit ce qui commande le jeu : la reconnaissance de pose (avec le
+nombre de personnes vues) ou le mouvement seul (avec la raison).
 
 À savoir :
 
@@ -75,7 +76,7 @@ rouge (pieds).
 - le modèle reconnaît mieux une personne vue en entier, assez grande dans l'image et correctement éclairée ;
 - il demande un ordinateur avec accélération graphique pour rester fluide.
 
-Si le modèle ne se charge pas, ou si l'on décoche **Suivre les mains et les pieds par reconnaissance de
+Si le modèle ne se charge pas, s'il ne voit personne pendant plus d'une seconde, ou si l'on décoche **Suivre les mains et les pieds par reconnaissance de
 pose** dans les réglages, les jeux se rabattent sur un tri du mouvement, moins précis : pour les pieds, la
 partie la plus basse de chaque silhouette en mouvement ; pour les mains, ce qui dépasse sur les côtés d'un
 corps en mouvement, ou tout ce qui bouge quand le reste du corps est immobile. Dans ce mode, seul ce qui
@@ -103,7 +104,8 @@ suit le joueur qui bouge dans sa moitié : s'ils sont plusieurs, il reste avec c
 rejoint un autre joueur quand le premier s'immobilise. Il ne franchit pas la ligne médiane. Le palet glisse
 presque sans frottement, rebondit sur les bandes et part d'autant plus vite que le maillet le frappe fort.
 Après un but, l'engagement revient au camp qui a encaissé. La première équipe à 7 buts gagne la partie.
-Les mouvements tout près du palet sont ignorés, pour que le maillet ne soit pas attiré par le palet projeté.
+Les mouvements tout près du palet, et le long du chemin qu'il vient de parcourir, sont ignorés : la caméra
+voit le palet projeté avec un peu de retard, et c'est lui qui entraînerait sinon le maillet.
 
 ## Raquettes de lumière
 

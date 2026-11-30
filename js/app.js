@@ -263,7 +263,7 @@
       pctx.fillText(String(i + 1), x, y + 0.5);
     });
     $('activity').textContent = M.status === 'ok' ? `Activité : ${Math.round(M.activity * 100)} %` : '';
-    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: 'active', error: `indisponible (${M.poseError})` }[M.poseStatus];
+    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue`, error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
   }
 
@@ -305,6 +305,25 @@
       }
     }
     ctx.globalAlpha = 1;
+    // ce qui commande le jeu en cours, et d'où vient l'information
+    if (M.track) {
+      const what = M.track === 'feet' ? 'pieds' : 'mains';
+      const why = !S.pose ? 'reconnaissance de pose désactivée'
+        : M.poseStatus === 'loading' || M.poseStatus === 'off' ? 'modèle de pose en cours de chargement'
+        : M.poseStatus === 'error' ? `modèle de pose indisponible (${M.poseError})`
+        : 'le modèle de pose ne voit personne';
+      const text = M.limbPose
+        ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}`
+        : `Suivi des ${what} par le mouvement seul (${why})`;
+      const fs = Math.max(14, Math.round(Math.min(W, H) * 0.028));
+      ctx.font = `600 ${fs}px system-ui, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(0, H - fs * 1.7, ctx.measureText(text).width + fs, fs * 1.7);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(text, fs * 0.5, H - fs * 0.4);
+    }
     // reconnaissance de pose : un cercle sur chaque main (ou pied) repérée
     if (M.track && M.limbPose) {
       const pts = M.points[M.track];

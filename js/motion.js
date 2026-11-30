@@ -46,6 +46,7 @@
   const points = { hands: [], feet: [] }; // positions écran (0..1) issues de la dernière analyse
   const limbMask = new Uint8Array(N);
   let landmarker = null, poseNext = 0, poseAge = 1e9;
+  let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
   let limbKind = null;
   let limb = null; // vue "mains ou pieds" renvoyée par limbs()
   const pending = []; // points injectés par la souris / le tactile
@@ -323,13 +324,15 @@
     // complète (sample, forEachHit, gradient, grid, hit, computeFeet).
     //  - Avec la reconnaissance de pose, chaque main ou pied visible "allume" un petit disque à
     //    l'endroit de l'écran où la caméra le voit, qu'il bouge ou non.
-    //  - Sans elle (désactivée, en cours de chargement ou indisponible), on se rabat sur le tri
+    //  - Sans elle (désactivée, en cours de chargement, indisponible, ou si elle ne voit personne
+    //    depuis plus d'une seconde), on se rabat sur le tri
     //    des silhouettes en mouvement : computeHands ou computeFeet.
     track: null, // 'hands' | 'feet' | null : fixé par l'application avant update()
     limbMask,
     limbPose: false, // la vue courante vient-elle de la reconnaissance de pose ?
     points,
     poseStatus: 'off', // off | loading | ok | error
+    poseCount: 0, // personnes vues par le modèle à la dernière analyse
     poseError: '',
 
     async loadPose() {
@@ -364,6 +367,7 @@
       } catch (e) {
         this.poseError = e && e.message ? e.message : String(e);
         this.poseStatus = 'error';
+        console.warn('Reconnaissance de pose indisponible :', e);
       }
       if (this.onStatus) this.onStatus(this.status);
     },
@@ -408,6 +412,8 @@
         }
       }
       poseAge = 0;
+      this.poseCount = (res.landmarks || []).length;
+      if (this.poseCount) unseen = 0;
       // on laisse souffler l'affichage : pas plus d'une analyse sur deux tiers du temps
       poseNext = t0 + Math.max(30, (performance.now() - t0) * 1.5);
     },
@@ -424,7 +430,14 @@
       if (kind !== limbKind) lg.fill(0); // on vient de passer des mains aux pieds, ou l'inverse
       limbKind = kind;
       if (S.pose && this.poseStatus === 'off') this.loadPose();
-      this.limbPose = !!(S.pose && landmarker);
+      if (S.pose && landmarker) {
+        if (newFrame && performance.now() >= poseNext) this._detect();
+        poseAge += dt;
+        unseen += dt;
+      }
+      // Le modèle ne voit personne (caméra trop à la verticale, joueur trop petit ou trop sombre) :
+      // plutôt que de rendre le jeu injouable, on revient au tri du mouvement.
+      this.limbPose = !!(S.pose && landmarker && unseen < 1.5);
       if (!this.limbPose) {
         const mask = kind === 'hands' ? this.computeHands() : this.computeFeet(0.4);
         for (let i = 0; i < N; i++) {
@@ -440,8 +453,6 @@
         lh[i] = ptr[i]; // la souris et le tactile restent utilisables pour les essais
         if (ptr[i]) lg[i] = 1;
       }
-      if (newFrame && performance.now() >= poseNext) this._detect();
-      poseAge += dt;
       // une main perdue de vue s'efface au bout d'un quart de seconde
       const pts = poseAge < 0.25 ? points[kind] : [];
       for (let k = 0; k < pts.length; k += 2) {
