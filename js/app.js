@@ -263,7 +263,7 @@
       pctx.fillText(String(i + 1), x, y + 0.5);
     });
     drawSkeletons(pw, ph);
-    $('activity').textContent = M.status === 'ok' ? `Activité : ${Math.round(M.activity * 100)} %` : '';
+    $('activity').textContent = M.status === 'ok' ? `Caméra : ${v.videoWidth} × ${v.videoHeight} · Activité : ${Math.round(M.activity * 100)} %` : '';
     const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
   }

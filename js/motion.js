@@ -6,7 +6,8 @@
   const S = FLP.settings;
 
   const GW = 80, GH = 45, N = GW * GH; // grille de détection (repère écran)
-  const CW = 160, CH = 120; // image caméra réduite pour l'analyse
+  const CW = 160; // image caméra réduite pour l'analyse
+  let CH = 90; // sa hauteur suit le format de la caméra (voir start)
 
   const video = document.createElement('video');
   video.muted = true;
@@ -94,7 +95,10 @@
         return this._setStatus('error');
       }
       try {
-        const videoC = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } };
+        // Format large (16:9), comme l'écran projeté. La plupart des webcams ont un capteur 16:9 : en
+        // 4:3 elles rognent les côtés de l'image, et voient donc moins large que la projection.
+        // resizeMode 'none' : on veut un format natif de la caméra, pas une image rognée par le navigateur.
+        const videoC = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, resizeMode: 'none' };
         if (S.deviceId) videoC.deviceId = { exact: S.deviceId };
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: videoC, audio: false });
@@ -106,6 +110,11 @@
         if (!video.isConnected) document.body.appendChild(video);
         video.srcObject = stream;
         await video.play();
+        if (video.videoWidth > 0) {
+          CH = FLP.clamp(Math.round((CW * video.videoHeight) / video.videoWidth), 60, 160);
+          cam.height = CH;
+          this.rebuild();
+        }
         warm = 5;
         this._setStatus('ok');
       } catch (e) {
