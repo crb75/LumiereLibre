@@ -35,6 +35,7 @@ Si les mouvements sont inversés (rétro-projection, caméra en face), utilisez 
 | `S` | Basculer sol / mur |
 | `D` | Afficher la détection |
 | `P` | Afficher le point rouge de visée |
+| `J` | Enregistrer le journal de la reconnaissance de pose (diagnostic) |
 | `←` `→` | Effet précédent / suivant |
 
 La souris et le tactile simulent un mouvement : pratique pour tester sans caméra.

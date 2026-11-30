@@ -70,6 +70,8 @@
   // distance de la position lissée, on ne la suit que mollement ; au-delà, le lissage se relâche (PULL)
   const NOISE = 2, PULL = 4;
   const alpha = (cut, dt) => 1 / (1 + 1 / (FLP.TAU * cut * dt));
+  const journal = []; // voir _record
+  let trackId = 0;
   let landmarker = null, poseNext = 0, poseLast = -1;
   let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
   let limbKind = null;
@@ -368,6 +370,7 @@
     points,
     planted,
     coasting,
+    journal,
     skeletons: [], // squelettes de la dernière analyse (33 points chacun, repère de l'image caméra, 0..1)
     poseMs: 0, // durée de la dernière analyse (ms)
     poseHz: 0, // cadence des analyses (par seconde, lissée)
@@ -456,6 +459,7 @@
           }
         }
         this._follow(tracks[kind], now, kind === 'feet');
+        if (kind === this.track) this._record(list, tracks[kind], now);
       }
       this.skeletons = list;
       this.poseCount = list.length;
@@ -466,6 +470,26 @@
       poseLast = now;
       // on laisse souffler l'affichage : pas plus d'une analyse sur deux tiers du temps
       poseNext = t0 + Math.max(30, (end - t0) * 1.5);
+    },
+
+    // Journal des dernières analyses, pour comprendre après coup un défaut de suivi (voir M.journal).
+    // Par analyse : les squelettes vus (centre du tronc, poignets ou chevilles avec leur visibilité, dans
+    // l'image caméra), les positions retenues (cellules, visibilité) et les suivis (identifiant, position,
+    // vitesse, temps écoulé depuis qu'il a été vu : 0 = vu à cette analyse).
+    _record(list, trs, now) {
+      const r = (v) => Math.round(v * 1000) / 1000;
+      const ends = this.track === 'feet' ? [27, 28] : [15, 16];
+      journal.push({
+        t: r(now),
+        ms: Math.round(performance.now() - now * 1000),
+        people: list.map((lm) => ({
+          torso: [r((lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4), r((lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4)],
+          ends: ends.map((i) => [r(lm[i].x), r(lm[i].y), r(lm[i].visibility === undefined ? 1 : lm[i].visibility)]),
+        })),
+        found: cands.map((c) => [r(c.x), r(c.y), r(c.s)]),
+        tracks: trs.map((tr) => [tr.id, r(tr.x), r(tr.y), r(tr.vx), r(tr.vy), r(now - tr.t)]),
+      });
+      if (journal.length > 400) journal.shift();
     },
 
     // Position d'un suivi `age` secondes après sa dernière observation : il continue sur sa lancée,
@@ -510,7 +534,7 @@
       }
       for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
       for (const c of cands) {
-        if (!c.used && c.s >= VIS_NEW) list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false });
+        if (!c.used && c.s >= VIS_NEW) list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, id: ++trackId });
       }
       if (isFeet) for (const tr of list) if (tr.t === now) this._plant(tr, now);
     },

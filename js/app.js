@@ -429,6 +429,21 @@
   stage.addEventListener('pointermove', pointerToMotion);
   stage.addEventListener('pointerdown', pointerToMotion);
 
+  // Enregistre dans un fichier le journal des dernières analyses de pose (une quinzaine de secondes),
+  // pour examiner après coup un défaut de suivi. À faire juste après avoir vu le défaut.
+  function saveJournal() {
+    const data = {
+      quand: new Date().toISOString(), suivi: M.track, surface: S.surface, pose: M.poseStatus,
+      camera: [M.video.videoWidth, M.video.videoHeight], ecran: [W, H], coins: S.quad, miroirs: [S.flipH, S.flipV],
+      analyses: M.journal,
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = 'lumiere-libre-pose.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   let hudTimer = 0;
   window.addEventListener('mousemove', () => {
     $('hud').classList.add('show');
@@ -446,6 +461,7 @@
     } else if (k === 'c') setSettings(!settingsOpen);
     else if (k === 'f') toggleFullscreen();
     else if (k === 'd') { debug = !debug; $('chkDebug').checked = debug; }
+    else if (k === 'j') saveJournal();
     else if (k === 'p') { S.aim = !S.aim; $('chkAim').checked = S.aim; FLP.saveSettings(); }
     else if (k === 'arrowright') startEffect(index + 1);
     else if (k === 'arrowleft') startEffect(index - 1, -1);
