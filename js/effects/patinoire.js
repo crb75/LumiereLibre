@@ -1,0 +1,494 @@
+// Patinoire : la glace défile sans fin et le patineur du joueur le suit partout sur l'image.
+// Tout arrive par la droite : patineurs, surfaceuse, pingouins sur le ventre, hockeyeurs qui
+// tirent parfois un palet, patineuses artistiques qui tracent de grandes figures.
+// Le score est la durée tenue sans choc ; les obstacles accélèrent avec le temps.
+(function () {
+  const FLP = window.FLP;
+  const DOWN = 5; // secondes au tapis après un choc, avant de repartir
+  const KMAX = 2.5, K_TIME = 50; // la vitesse double en K_TIME secondes, jusqu'à KMAX fois celle du départ
+  // w : fréquence relative ; hw, hh : demi-dimensions de la zone de choc, en unités u
+  const TYPES = {
+    patineur: { w: 34, hw: 0.6, hh: 1.3 },
+    pingouin: { w: 22, hw: 1.0, hh: 0.45 },
+    hockeyeur: { w: 18, hw: 0.7, hh: 1.3 },
+    artistique: { w: 14, hw: 0.6, hh: 1.3, max: 2 },
+    surfaceuse: { w: 12, hw: 2.5, hh: 1.3, max: 1 },
+    palet: { w: 0, hw: 0.3, hh: 0.2 },
+  };
+  const COATS = ['#1c7ed6', '#2f9e44', '#e8590c', '#9c36b5', '#0c8599', '#e03131'];
+  const SKIN = '#ffd8a8', INK = '#0b2540';
+
+  FLP.register({
+    id: 'patinoire',
+    name: 'Patinoire',
+    desc: 'Votre patineur vous suit : évitez tout ce qui arrive et tenez le plus longtemps possible !',
+    icon: '⛸️',
+    colors: ['#74c0fc', '#1864ab'],
+    create(w, h) {
+      const S = Math.min(w, h);
+      const u = S * 0.05; // unité de taille des personnages (ils font environ 3 u de haut)
+      const B = S * 0.05; // épaisseur des balustrades en haut et en bas
+      const V = w * 0.16; // vitesse de défilement au départ : l'écran est traversé en 6 secondes environ
+      const YMIN = B + u * 1.6, YMAX = h - B - u * 1.6;
+      const PLAYER_VMAX = S * 1.8;
+      const SIGMA2 = (S * 0.22) ** 2; // portée dans laquelle le patineur « s'accroche » à son joueur
+      const PHW = 0.45 * u, PHH = 1.1 * u; // zone de choc du joueur, un peu plus petite que le dessin
+
+      const player = { x: w * 0.25, y: h / 2, tx: w * 0.25, ty: h / 2, vx: 0, vy: 0, step: 0, sx: 0, sy: 0, sw: 0, n: 0 };
+      const E = [], P = [];
+      const scratches = [];
+      for (let i = 0; i < 40; i++) scratches.push({ x: FLP.rand(w), y: FLP.rand(B, h - B), r: S * FLP.rand(0.05, 0.2), a0: FLP.rand(FLP.TAU), len: FLP.rand(0.5, 1.6) });
+      let t = 0, best = 0, down = 0, last = 0, time = 0, scroll = 0, spawnIn = 1.5, K = 1;
+
+      function pickType() {
+        const ok = Object.keys(TYPES).filter((id) => {
+          const T = TYPES[id];
+          return T.w && (!T.max || E.filter((e) => e.type === id).length < T.max);
+        });
+        let r = FLP.rand(ok.reduce((s, id) => s + TYPES[id].w, 0));
+        for (const id of ok) if ((r -= TYPES[id].w) < 0) return id;
+        return ok[0];
+      }
+
+      function spawn() {
+        const type = pickType(), T = TYPES[type];
+        const e = { type, x: w + T.hw * u + u, y: FLP.rand(YMIN, YMAX), age: 0, hw: T.hw * u, hh: T.hh * u, ph: FLP.rand(FLP.TAU), color: COATS[Math.floor(FLP.rand(COATS.length))] };
+        if (type === 'patineur') Object.assign(e, { f: FLP.rand(1, 1.35), y0: e.y });
+        else if (type === 'hockeyeur') Object.assign(e, { shots: [0, 1, 1, 2][Math.floor(FLP.rand(4))], next: FLP.rand(0.6, 1.8), wind: 0 });
+        else if (type === 'artistique') Object.assign(e, { bx: e.x + S * 0.12, dir: -1, spin: false });
+        E.push(e);
+      }
+
+      function crash(e) {
+        last = t;
+        best = Math.max(best, t);
+        down = DOWN;
+        for (let j = 0; j < 22; j++) {
+          const a = FLP.rand(FLP.TAU), sp = S * FLP.rand(0.1, 0.5);
+          P.push({ x: (player.x + e.x) / 2, y: (player.y + e.y) / 2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1 });
+        }
+        FLP.sound.play(180, 0.35, 'sawtooth', 0.2, 0.4);
+        FLP.sound.play(90, 0.2, 'square', 0.15, 0.6);
+      }
+
+      function moveObstacles(dt) {
+        const v = V * K;
+        for (let i = E.length - 1; i >= 0; i--) {
+          const e = E[i];
+          e.age += dt;
+          if (e.type === 'patineur') {
+            e.x -= v * e.f * dt;
+            e.y = FLP.clamp(e.y0 + Math.sin(e.age * 1.5 + e.ph) * S * 0.035, YMIN, YMAX);
+          } else if (e.type === 'pingouin') e.x -= v * 1.9 * dt;
+          else if (e.type === 'surfaceuse') e.x -= v * 0.55 * dt;
+          else if (e.type === 'palet') {
+            e.x += e.vx * dt;
+            e.y += e.vy * dt;
+          } else if (e.type === 'hockeyeur') {
+            e.x -= v * dt;
+            if (e.wind > 0) {
+              // l'élan est visible un instant avant le tir : on peut encore s'écarter
+              e.wind -= dt;
+              if (e.wind <= 0) {
+                const dx = player.x - e.x, dy = player.y - e.y, d = Math.hypot(dx, dy) || 1;
+                const T = TYPES.palet, sp = v * 2.6;
+                E.push({ type: 'palet', x: e.x - u, y: e.y + u * 1.1, vx: (dx / d) * sp, vy: (dy / d) * sp, age: 0, hw: T.hw * u, hh: T.hh * u });
+                FLP.sound.play(900, 0.06, 'square', 0.1, 0.5);
+              }
+            } else if (e.shots > 0 && e.x < w * 0.95 && (e.next -= dt) <= 0) {
+              e.next = FLP.rand(1.2, 2.2);
+              // il ne tire que vers l'avant, sur un joueur nettement devant lui
+              if (player.x < e.x - u * 4 && down <= 0) {
+                e.shots--;
+                e.wind = 0.45;
+              }
+            }
+          } else {
+            // patineuse artistique : de grandes boucles qui balaient toute la hauteur de la piste
+            const px = e.x;
+            e.bx -= v * 0.6 * dt;
+            e.ph += 1.5 * dt;
+            e.x = e.bx + Math.cos(e.ph) * S * 0.12;
+            e.y = (YMIN + YMAX) / 2 + Math.sin(e.ph * 0.5) * (YMAX - YMIN) * 0.48;
+            if (Math.abs(e.x - px) > 0.01) e.dir = e.x > px ? 1 : -1;
+            e.spin = Math.abs(Math.sin(e.ph * 0.5)) > 0.93; // pirouette en bout de boucle
+          }
+          const gone = e.x < -e.hw - u * 2 || (e.type === 'palet' && (e.x > w + u || e.y < B || e.y > h - B));
+          if (gone) E.splice(i, 1);
+        }
+      }
+
+      // Le patineur vise le barycentre des mouvements, pondéré vers sa position actuelle.
+      // La caméra voit aussi les obstacles projetés : ce qui bouge sur eux est ignoré.
+      function onHit(nx, ny) {
+        const x = nx * w, y = ny * h;
+        if (y < B || y > h - B) return;
+        for (const e of E) if (Math.abs(x - e.x) < e.hw * 1.5 + u * 0.5 && Math.abs(y - e.y) < e.hh * 1.3 + u * 0.3) return;
+        const k = Math.exp(-((x - player.x) ** 2 + (y - player.y) ** 2) / SIGMA2) + 0.005;
+        player.sx += x * k;
+        player.sy += y * k;
+        player.sw += k;
+        player.n++;
+      }
+
+      function movePlayer(dt, motion) {
+        const p = player;
+        p.sx = p.sy = p.sw = p.n = 0;
+        motion.forEachHit(onHit);
+        if (p.n >= 2) {
+          p.tx = p.sx / p.sw;
+          p.ty = p.sy / p.sw;
+        }
+        const k = Math.min(1, dt * 12), lim = PLAYER_VMAX * dt;
+        let dx = (p.tx - p.x) * k, dy = (p.ty - p.y) * k;
+        const d = Math.hypot(dx, dy);
+        if (d > lim) {
+          dx *= lim / d;
+          dy *= lim / d;
+        }
+        const x0 = p.x, y0 = p.y;
+        p.x = FLP.clamp(p.x + dx, u, w - u);
+        p.y = FLP.clamp(p.y + dy, YMIN, YMAX);
+        if (dt > 0) {
+          p.vx = (p.x - x0) / dt;
+          p.vy = (p.y - y0) / dt;
+        }
+        p.step += dt * (5 + Math.hypot(p.vx, p.vy) / u);
+      }
+
+      function shadow(ctx, x, y, rx) {
+        ctx.fillStyle = 'rgba(11,37,64,0.16)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, rx * 0.28, 0, 0, FLP.TAU);
+        ctx.fill();
+      }
+
+      // Personnage de profil, tourné vers +x, centré en (0,0) : tête vers -1,5 u, patins vers +1,5 u.
+      function person(ctx, x, y, o) {
+        shadow(ctx, x, y + u * 1.5, u * 0.9);
+        ctx.save();
+        ctx.translate(x, y);
+        if (o.fallen) {
+          ctx.translate(0, u * 1.1);
+          ctx.rotate(-Math.PI / 2);
+        }
+        ctx.scale(o.dir * (o.squash === undefined ? 1 : o.squash), 1);
+        ctx.rotate(0.12);
+        ctx.lineCap = 'round';
+        const s = Math.sin(o.step);
+        const feet = o.arabesque ? [[0.1, 1.4], [-1.25, 0.25]] : [[0.5 * s + 0.1, 1.4], [-0.5 * s - 0.15, 1.38]];
+        for (const [fx, fy] of feet) {
+          ctx.strokeStyle = o.pants;
+          ctx.lineWidth = u * 0.3;
+          ctx.beginPath();
+          ctx.moveTo(0, u * 0.35);
+          ctx.lineTo(fx * u, fy * u);
+          ctx.stroke();
+          // patin et lame
+          ctx.strokeStyle = '#f8f9fa';
+          ctx.lineWidth = u * 0.24;
+          ctx.beginPath();
+          ctx.moveTo(fx * u - u * 0.05, fy * u);
+          ctx.lineTo(fx * u + u * 0.22, fy * u);
+          ctx.stroke();
+          ctx.strokeStyle = '#495057';
+          ctx.lineWidth = u * 0.07;
+          ctx.beginPath();
+          ctx.moveTo(fx * u - u * 0.2, fy * u + u * 0.17);
+          ctx.lineTo(fx * u + u * 0.4, fy * u + u * 0.17);
+          ctx.stroke();
+        }
+        if (o.skirt) {
+          ctx.fillStyle = o.coat;
+          ctx.beginPath();
+          ctx.moveTo(-u * 0.1, u * 0.05);
+          ctx.lineTo(u * 0.75, u * 0.6);
+          ctx.lineTo(-u * 0.75, u * 0.6);
+          ctx.fill();
+        }
+        // buste
+        ctx.strokeStyle = o.coat;
+        ctx.lineWidth = u * 0.62;
+        ctx.beginPath();
+        ctx.moveTo(0, u * 0.25);
+        ctx.lineTo(u * 0.14, -u * 0.55);
+        ctx.stroke();
+        // bras
+        ctx.strokeStyle = o.sleeve || o.coat;
+        ctx.lineWidth = u * 0.24;
+        ctx.beginPath();
+        if (o.armsUp) {
+          ctx.moveTo(u * 0.1, -u * 0.55);
+          ctx.lineTo(u * 0.75, -u * 1.25);
+          ctx.moveTo(u * 0.1, -u * 0.55);
+          ctx.lineTo(-u * 0.7, -u * 1.15);
+        } else {
+          ctx.moveTo(u * 0.1, -u * 0.55);
+          ctx.lineTo(u * (0.15 - 0.55 * s), u * 0.15);
+        }
+        ctx.stroke();
+        if (o.stick !== undefined) {
+          // crosse : levée en arrière pendant l'élan
+          const a = o.stick;
+          ctx.strokeStyle = '#5c3b22';
+          ctx.lineWidth = u * 0.12;
+          ctx.beginPath();
+          ctx.moveTo(u * 0.3, -u * 0.1);
+          ctx.lineTo(u * (0.3 + 1.6 * Math.sin(a)), u * (-0.1 + 1.55 * Math.cos(a)));
+          ctx.lineTo(u * (0.3 + 1.6 * Math.sin(a) + 0.4 * Math.cos(a)), u * (-0.1 + 1.55 * Math.cos(a) - 0.4 * Math.sin(a)));
+          ctx.stroke();
+        }
+        if (o.scarf) {
+          ctx.strokeStyle = o.scarf;
+          ctx.lineWidth = u * 0.2;
+          ctx.beginPath();
+          ctx.moveTo(u * 0.15, -u * 0.72);
+          ctx.quadraticCurveTo(-u * 0.5, -u * (0.75 + 0.1 * s), -u * 1.0, -u * (0.55 + 0.15 * s));
+          ctx.stroke();
+        }
+        // tête, puis bonnet ou casque
+        const hx = u * 0.2, hy = -u * 1.1, hr = u * 0.34;
+        ctx.fillStyle = SKIN;
+        ctx.beginPath();
+        ctx.arc(hx, hy, hr, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(hx + hr * 0.5, hy - hr * 0.05, hr * 0.13, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = o.hat;
+        ctx.beginPath();
+        if (o.helmet) ctx.arc(hx - hr * 0.1, hy - hr * 0.1, hr * 1.12, Math.PI * 0.75, Math.PI * 1.95);
+        else if (o.bun) ctx.arc(hx - hr * 0.9, hy - hr * 0.7, hr * 0.5, 0, FLP.TAU);
+        else ctx.arc(hx, hy - hr * 0.15, hr * 1.05, Math.PI, FLP.TAU);
+        ctx.fill();
+        if (o.pompom) {
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.arc(hx - hr * 0.2, hy - hr * 1.3, hr * 0.35, 0, FLP.TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function penguin(ctx, e) {
+        const x = e.x, y = e.y;
+        shadow(ctx, x, y + u * 0.5, u * 1.1);
+        // gerbe de glace derrière lui
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        for (let i = 0; i < 4; i++) {
+          const k = (e.age * 3 + i * 0.25) % 1;
+          ctx.beginPath();
+          ctx.arc(x + u * (1.1 + k * 1.2), y + u * (0.3 - k * 0.4 * (i % 2 ? 1 : -0.4)), u * 0.12 * (1 - k), 0, FLP.TAU);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#212529';
+        ctx.beginPath();
+        ctx.ellipse(x, y, u * 1.15, u * 0.5, 0, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#f8f9fa';
+        ctx.beginPath();
+        ctx.ellipse(x - u * 0.05, y + u * 0.2, u * 0.85, u * 0.26, 0, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#212529';
+        ctx.beginPath();
+        ctx.arc(x - u * 1.05, y - u * 0.12, u * 0.36, 0, FLP.TAU);
+        ctx.ellipse(x + u * 0.1, y - u * 0.45, u * 0.5, u * 0.14, -0.25 + 0.15 * Math.sin(e.age * 9), 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#ff922b';
+        ctx.beginPath();
+        ctx.moveTo(x - u * 1.35, y - u * 0.2);
+        ctx.lineTo(x - u * 1.75, y - u * 0.05);
+        ctx.lineTo(x - u * 1.35, y + u * 0.06);
+        ctx.ellipse(x + u * 1.2, y + u * 0.1, u * 0.22, u * 0.1, 0.3, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(x - u * 1.15, y - u * 0.2, u * 0.08, 0, FLP.TAU);
+        ctx.fill();
+      }
+
+      function resurfacer(ctx, e) {
+        const x = e.x, y = e.y, hw = e.hw, hh = e.hh;
+        // glace fraîchement refaite derrière elle
+        const g = ctx.createLinearGradient(x + hw, 0, x + hw + u * 9, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0.5)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x + hw * 0.6, y + hh * 0.55, u * 9, hh * 0.6);
+        shadow(ctx, x, y + hh * 1.1, hw * 1.05);
+        ctx.fillStyle = '#1971c2';
+        ctx.beginPath();
+        ctx.roundRect(x - hw, y - hh * 0.25, hw * 2, hh * 1.1, u * 0.25);
+        ctx.fill();
+        ctx.fillStyle = '#e7f5ff'; // benne à neige, à l'avant
+        ctx.beginPath();
+        ctx.roundRect(x - hw, y - hh * 0.75, hw * 1.15, hh * 0.6, u * 0.2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd43b';
+        ctx.fillRect(x - hw, y + hh * 0.3, hw * 2, hh * 0.14);
+        // conducteur
+        ctx.fillStyle = '#e03131';
+        ctx.fillRect(x + hw * 0.35, y - hh * 0.7, hw * 0.3, hh * 0.5);
+        ctx.fillStyle = SKIN;
+        ctx.beginPath();
+        ctx.arc(x + hw * 0.5, y - hh * 0.9, u * 0.3, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#212529';
+        ctx.beginPath();
+        ctx.arc(x - hw * 0.55, y + hh * 0.85, u * 0.45, 0, FLP.TAU);
+        ctx.arc(x + hw * 0.5, y + hh * 0.85, u * 0.45, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#495057';
+        ctx.fillRect(x + hw * 0.8, y + hh * 0.75, hw * 0.3, hh * 0.3);
+      }
+
+      function drawEntity(ctx, e) {
+        if (e.type === 'pingouin') return penguin(ctx, e);
+        if (e.type === 'surfaceuse') return resurfacer(ctx, e);
+        if (e.type === 'palet') {
+          ctx.strokeStyle = 'rgba(11,37,64,0.3)';
+          ctx.lineWidth = u * 0.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(e.x - e.vx * 0.06, e.y - e.vy * 0.06);
+          ctx.stroke();
+          ctx.fillStyle = '#212529';
+          ctx.beginPath();
+          ctx.ellipse(e.x, e.y, u * 0.34, u * 0.2, 0, 0, FLP.TAU);
+          ctx.fill();
+          return;
+        }
+        const step = e.age * 7 + e.ph;
+        if (e.type === 'patineur') person(ctx, e.x, e.y, { dir: -1, step, coat: e.color, pants: '#343a40', hat: '#f8f9fa' });
+        else if (e.type === 'hockeyeur')
+          person(ctx, e.x, e.y, { dir: -1, step, coat: '#f8f9fa', sleeve: e.color, pants: e.color, hat: e.color, helmet: true, stick: e.wind > 0 ? -2.2 : 0.55 });
+        else
+          person(ctx, e.x, e.y, {
+            dir: e.dir, step, coat: '#f06595', pants: SKIN, hat: '#5c3b22', bun: true, skirt: true,
+            arabesque: !e.spin, armsUp: true, squash: e.spin ? Math.cos(e.age * 14) : 1,
+          });
+      }
+
+      return {
+        update(dt, motion) {
+          time += dt;
+          for (let i = P.length - 1; i >= 0; i--) {
+            const p = P[i];
+            p.life -= dt * 1.5;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            if (p.life <= 0) P.splice(i, 1);
+          }
+          K = 1 + Math.min(KMAX - 1, t / K_TIME);
+          scroll += V * K * dt;
+          movePlayer(dt, motion);
+          moveObstacles(dt);
+          if (down > 0) {
+            // au tapis : plus rien n'arrive, ce qui était en piste finit de passer
+            down -= dt;
+            if (down <= 0) {
+              t = 0;
+              spawnIn = 1.2;
+            }
+            return;
+          }
+          const before = Math.floor(t / 10);
+          t += dt;
+          if (Math.floor(t / 10) > before) FLP.sound.play(660, 0.15, 'triangle', 0.1, 1.5);
+          if ((spawnIn -= dt) <= 0) {
+            spawn();
+            spawnIn = Math.max(0.5, 1.5 - t * 0.012) * FLP.rand(0.7, 1.3);
+          }
+          for (const e of E)
+            if (Math.abs(e.x - player.x) < e.hw + PHW && Math.abs(e.y - player.y) < e.hh + PHH) return crash(e);
+        },
+        draw(ctx) {
+          ctx.fillStyle = '#c5e4f7';
+          ctx.fillRect(0, 0, w, h);
+          // traces de patins et lignes de la piste, peu contrastées pour ne pas tromper la caméra
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = Math.max(1, S * 0.003);
+          ctx.beginPath();
+          for (const s of scratches) {
+            const x = ((((s.x - scroll) % (w + S * 0.4)) + w + S * 0.4) % (w + S * 0.4)) - S * 0.2;
+            ctx.moveTo(x + Math.cos(s.a0) * s.r, s.y + Math.sin(s.a0) * s.r * 0.4);
+            ctx.ellipse(x, s.y, s.r, s.r * 0.4, 0, s.a0, s.a0 + s.len);
+          }
+          ctx.stroke();
+          const gap = Math.max(w * 0.45, S * 0.6);
+          for (let i = 0, x = -(scroll % (gap * 2)); x < w + gap; x += gap, i++) {
+            ctx.fillStyle = i % 2 ? 'rgba(224,49,49,0.16)' : 'rgba(25,113,194,0.16)';
+            ctx.fillRect(x, B, S * 0.012, h - 2 * B);
+          }
+          // balustrades
+          for (const y of [0, h - B]) {
+            ctx.fillStyle = '#f8f9fa';
+            ctx.fillRect(0, y, w, B);
+            const pw = S * 0.3;
+            for (let i = 0, x = -(scroll % (pw * 3)); x < w; x += pw, i++) {
+              ctx.fillStyle = ['rgba(25,113,194,0.3)', 'rgba(224,49,49,0.3)', 'rgba(47,158,68,0.3)'][i % 3];
+              ctx.fillRect(x + pw * 0.1, y + B * 0.25, pw * 0.8, B * 0.5);
+            }
+            ctx.fillStyle = '#fab005';
+            ctx.fillRect(0, y ? y : B - B * 0.12, w, B * 0.12);
+          }
+
+          // personnages du fond vers l'avant
+          const list = E.slice().sort((p, q) => p.y + p.hh - (q.y + q.hh));
+          let drawn = false;
+          const drawPlayer = () => {
+            drawn = true;
+            const p = player, fallen = down > 0;
+            if (!fallen || Math.floor(time * 6) % 2) {
+              ctx.strokeStyle = '#fab005';
+              ctx.lineWidth = u * 0.14;
+              ctx.beginPath();
+              ctx.ellipse(p.x, p.y + u * 1.5, u * 1.15, u * 0.36, 0, 0, FLP.TAU);
+              ctx.stroke();
+            }
+            person(ctx, p.x, p.y, { dir: 1, step: p.step, coat: '#e03131', pants: '#1c3d5a', hat: '#fab005', pompom: true, scarf: '#fab005', fallen });
+          };
+          for (const e of list) {
+            if (!drawn && e.y + e.hh > player.y + u * 1.5) drawPlayer();
+            drawEntity(ctx, e);
+          }
+          if (!drawn) drawPlayer();
+
+          for (const p of P) {
+            ctx.fillStyle = `rgba(250,176,5,${Math.max(0, p.life)})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, S * 0.012 * p.life + 1, 0, FLP.TAU);
+            ctx.fill();
+          }
+
+          ctx.textBaseline = 'middle';
+          const m = B + S * 0.03, fs = S * 0.07;
+          if (down > 0) {
+            ctx.fillStyle = 'rgba(11,37,64,0.55)';
+            ctx.fillRect(0, 0, w, h);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fff';
+            ctx.font = `800 ${Math.round(S * 0.1)}px system-ui, sans-serif`;
+            ctx.fillText('Chute !', w / 2, h * 0.3);
+            ctx.font = `800 ${Math.round(S * 0.14)}px system-ui, sans-serif`;
+            ctx.fillStyle = '#ffd43b';
+            ctx.fillText(`${Math.floor(last)} s`, w / 2, h * 0.47);
+            ctx.font = `600 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            ctx.fillText(`Record : ${Math.floor(best)} s  ·  On repart dans ${Math.ceil(down)} s`, w / 2, h * 0.62);
+          } else {
+            ctx.fillStyle = INK;
+            ctx.textAlign = 'left';
+            ctx.font = `800 ${Math.round(fs)}px system-ui, sans-serif`;
+            ctx.fillText(`${Math.floor(t)} s`, m, m + fs * 0.5);
+            ctx.textAlign = 'right';
+            ctx.font = `700 ${Math.round(fs * 0.55)}px system-ui, sans-serif`;
+            ctx.fillText(`Record : ${Math.floor(best)} s`, w - m, m + fs * 0.5);
+          }
+        },
+      };
+    },
+  });
+})();

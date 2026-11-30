@@ -41,7 +41,8 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
-Briques de lumière, Le chat et le sapin (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
+Briques de lumière, Le chat et le sapin,
+Patinoire (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
 
 ## Sol ou mur
 
@@ -120,6 +121,23 @@ se trouver sous la boule quand elle arrive. Les boules rouges valent 1 point, le
 et les dorées, les plus rares, 10. Une boule qui touche le sol se casse et coûte une vie ; la partie
 s'arrête à la troisième boule cassée. Plus le panier se remplit, plus le chat est rapide et pressé, et plus
 les boules tombent vite. Les mouvements tout près d'une boule qui tombe sont ignorés.
+
+## Patinoire
+
+La glace défile sans fin vers la gauche. Un patineur à bonnet jaune, entouré d'un cercle jaune, suit le
+joueur partout sur l'image : c'est lui qu'il faut garder à l'abri. Tout arrive par la droite, à une hauteur
+tirée au hasard :
+
+- les **patineurs**, qui filent à peu près droit ;
+- la **surfaceuse**, lente mais très encombrante ;
+- les **pingouins**, qui glissent sur le ventre presque deux fois plus vite que le reste ;
+- les **hockeyeurs**, qui lèvent parfois leur crosse puis tirent un palet rapide vers le joueur ;
+- les **patineuses artistiques**, qui avancent en grandes boucles sur toute la hauteur de la piste.
+
+Le score est la durée tenue sans choc. La vitesse augmente régulièrement (elle double en 50 secondes, jusqu'à
+deux fois et demie celle du départ) et les obstacles se rapprochent. Au premier choc, le patineur tombe,
+la durée est affichée avec le record, et l'on repart de zéro au bout de 5 secondes. Les mouvements vus sur
+les obstacles eux-mêmes sont ignorés, pour que le patineur ne soit pas attiré par ce qui est projeté.
 
 ## Le sol est de la lave
 
