@@ -7,6 +7,19 @@
   const RISE = 0.2, GRACE = 0.6; // durée de sortie, puis délai avant qu'une taupe puisse être tapée
   const GOLD_CHANCE = 0.12, GOLD_POINTS = 3;
   const INTRUDER_CHANCE = 0.2, PENALTY = 2; // une sortie sur cinq est une licorne ou un T-rex
+  // Images de la licorne et du T-rex (fond détouré). cx : colonne de l'image placée au centre du trou ;
+  // ground : ligne de l'image posée au niveau du trou (ce qui est dessous reste dans le trou) ;
+  // unit : nombre de pixels de l'image pour un rayon de trou.
+  const SPRITES = {
+    licorne: { src: 'img/licorne.webp', cx: 200, ground: 335, unit: 176 },
+    trex: { src: 'img/t-rex.webp', cx: 280, ground: 290, unit: 149 },
+  };
+  if (typeof Image !== 'undefined') {
+    for (const k in SPRITES) {
+      SPRITES[k].img = new Image();
+      SPRITES[k].img.src = SPRITES[k].src;
+    }
+  }
 
   FLP.register({
     id: 'taupes',
@@ -60,6 +73,7 @@
         labels.push({ x: o.x, y: hy - R * 0.6, text: bad ? `−${PENALTY}` : `+${pts}`, life: 1, gold: m.gold, bad });
       }
 
+      // Dessins de secours, utilisés seulement si les images de img/ ne se chargent pas.
       // Outils de dessin communs à la licorne et au T-rex. Les coordonnées sont en rayons de trou,
       // à partir du centre de la tête (x, cy) ; les deux animaux sont vus de trois quarts face,
       // tournés vers la droite : on voit les deux yeux et les deux naseaux, ceux du fond plus petits.
@@ -353,7 +367,16 @@
         ctx.ellipse(x, y, R, R * 0.45, 0, 0, FLP.TAU);
         ctx.clip();
         if (m.kind !== 'taupe') {
-          (m.kind === 'licorne' ? drawUnicorn : drawTrex)(ctx, x, cy, hit);
+          const sp = SPRITES[m.kind], img = sp.img;
+          if (img && img.complete && img.naturalWidth) {
+            // l'image monte du trou : seule la partie au-dessus de sa ligne `ground` en dépasse
+            const k = R / sp.unit, rise = (1 - m.up) * sp.ground * k;
+            if (hit) {
+              if ('filter' in ctx) ctx.filter = 'grayscale(1) brightness(1.25)';
+              else ctx.globalAlpha = 0.6;
+            }
+            ctx.drawImage(img, x - sp.cx * k, y - sp.ground * k + rise, img.naturalWidth * k, img.naturalHeight * k);
+          } else (m.kind === 'licorne' ? drawUnicorn : drawTrex)(ctx, x, cy, hit); // image absente : dessin de secours
           ctx.restore();
           return;
         }
