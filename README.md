@@ -41,7 +41,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière,
-Briques de lumière (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
+Briques de lumière, Le chat et le sapin (sol et mur), Étang aux poissons et Le sol est de la lave (sol uniquement).
 
 ## Sol ou mur
 
@@ -96,6 +96,15 @@ seconde brique, il faut d'abord s'immobiliser ou quitter la dalle. On peut se r�
 Une, deux, trois ou quatre lignes d'un coup valent 100, 300, 500 ou 800 points, multipliés par le niveau ;
 le niveau monte toutes les 5 lignes et les briques tombent plus vite. La partie s'arrête quand la pile
 atteint le haut du puits.
+
+## Le chat et le sapin
+
+Un chat se promène dans le sapin de Noël et donne des coups de patte aux boules, qui tombent. En bas, deux
+souris portent un panier : il suit le joueur qui bouge dans le bas de l'image (les 40 % inférieurs) et doit
+se trouver sous la boule quand elle arrive. Les boules rouges valent 1 point, les bleues 3, les violettes 5
+et les dorées, les plus rares, 10. Une boule qui touche le sol se casse et coûte une vie ; la partie
+s'arrête à la troisième boule cassée. Plus le panier se remplit, plus le chat est rapide et pressé, et plus
+les boules tombent vite. Les mouvements tout près d'une boule qui tombe sont ignorés.
 
 ## Le sol est de la lave
 
