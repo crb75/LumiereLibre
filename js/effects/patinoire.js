@@ -91,7 +91,7 @@
               e.wind -= dt;
               if (e.wind <= 0) {
                 const dx = player.x - e.x, dy = player.y - e.y, d = Math.hypot(dx, dy) || 1;
-                const T = TYPES.palet, sp = v * 2.6;
+                const T = TYPES.palet, sp = v * 2;
                 E.push({ type: 'palet', x: e.x - u, y: e.y + u * 1.1, vx: (dx / d) * sp, vy: (dy / d) * sp, age: 0, hw: T.hw * u, hh: T.hh * u });
                 FLP.sound.play(900, 0.06, 'square', 0.1, 0.5);
               }
