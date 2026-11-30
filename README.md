@@ -64,10 +64,19 @@ Pour cela, un modèle de **reconnaissance de pose** (MediaPipe, embarqué dans `
 dans l'image de la caméra les poignets et les chevilles de 4 personnes au plus. Chaque main ou pied visible
 agit là où la caméra le voit sur l'image projetée, qu'il bouge ou non, et la projection elle-même ne peut
 plus être prise pour un joueur. Le modèle se charge au premier jeu lancé (une vingtaine de Mo, lus sur le
-disque) ; son état est indiqué dans **Caméra & calibration**. Avec l'affichage de la détection (`D`), un
-cercle blanc entoure chaque main ou pied repéré, les cellules actives sont en bleu clair (mains) ou en
+disque) ; son état est indiqué dans **Caméra & calibration**, avec la durée et la cadence des analyses.
+Pendant un jeu, l'aperçu caméra de ce panneau montre le squelette vu par le modèle : vert pour les points
+bien visibles, orange pour les douteux, rouge pour ceux qu'il devine, et le pourcentage de confiance sur
+les poignets et les chevilles. Avec l'affichage de la détection (`D`), un
+cercle blanc entoure chaque main ou pied suivi (en pointillés s'il vient d'être perdu de vue), les cellules actives sont en bleu clair (mains) ou en
 rouge (pieds), et une ligne en bas de l'image dit ce qui commande le jeu : la reconnaissance de pose (avec le
 nombre de personnes vues) ou le mouvement seul (avec la raison).
+
+Chaque main et chaque pied est suivi d'une analyse à la suivante : sa position est lissée (elle ne tremble
+pas au repos, sans prendre de retard dans les gestes rapides), elle est prolongée sur sa lancée entre deux
+analyses et pendant un tiers de seconde si le modèle la perd de vue, et tout le trajet parcouru depuis
+l'image précédente compte, pour qu'un geste rapide ne saute pas par-dessus une cible. Une main doit être
+bien visible pour être prise en compte, mais elle reste suivie tant qu'elle est à peu près visible.
 
 À savoir :
 

@@ -43,13 +43,27 @@
     feet: [[27, 29, 31], [28, 30, 32]], // cheville, talon, pointe
   };
   const inv = new Float64Array(9); // homographie inverse : image caméra -> écran
-  const points = { hands: [], feet: [] }; // positions écran (0..1) issues de la dernière analyse
+  let invSign = 1; // signe du dénominateur de l'homographie inverse pour un point devant la caméra
+  const points = { hands: [], feet: [] }; // positions écran (0..1) des mains et des pieds suivis, à l'instant
   const limbMask = new Uint8Array(N);
   const plantMask = new Uint8Array(N); // pieds posés au sol (voir _plant)
-  const planted = []; // pour chaque pied de points.feet : est-il posé ?
-  let tracks = []; // suivi des pieds d'une analyse à la suivante : { u, v, hist: [u, v, instant, ...] }
+  const planted = []; // pour chaque point de points[track] : est-ce un pied posé ?
+  const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
+  // Suivi de chaque main et de chaque pied d'une analyse à la suivante (voir _follow). Positions en cellules.
+  // { x, y : position lissée ; dx, dy : dérivée lissée (filtre) ; vx, vy : vitesse ; t : dernier instant vu ;
+  //   px, py, pt : dernière position peinte et son instant ; hist, planted : pieds posés }
+  const tracks = { hands: [], feet: [] };
+  const cands = [], pairs = [];
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
-  let landmarker = null, poseNext = 0, poseAge = 1e9;
+  const VIS_NEW = 0.6, VIS_KEEP = 0.3; // visibilité pour apparaître, puis pour rester suivi (hystérésis)
+  const GATE = 12; // au-delà de 12 cellules d'écart, ce n'est plus la même main
+  const HOLD = 0.35; // durée (s) pendant laquelle une main perdue de vue reste suivie
+  const COAST = 0.12; // prolongation à vitesse constante : la vitesse s'éteint en 0,12 s environ
+  const RADIUS2 = 4.5; // carré du rayon (cellules) du disque allumé par une main ou un pied
+  // filtre « One Euro » : coupure basse au repos (anti-tremblement), relevée avec la vitesse (pas de retard)
+  const MIN_CUT = 1.5, BETA = 0.2, D_CUT = 3;
+  const alpha = (cut, dt) => 1 / (1 + 1 / (FLP.TAU * cut * dt));
+  let landmarker = null, poseNext = 0, poseLast = -1;
   let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
   let limbKind = null;
   let limb = null; // vue "mains ou pieds" renvoyée par limbs()
@@ -148,6 +162,8 @@
       }
       // matrice adjointe de l'homographie : suffit pour revenir de la caméra vers l'écran
       inv.set([e - f * h, c * h - b, b * f - c * e, f * g - d, a - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d]);
+      invSign = inv[0] * a + inv[1] * d + inv[2] * g < 0 ? -1 : 1; // signe du déterminant
+      tracks.hands.length = tracks.feet.length = 0;
       warm = 5;
     },
 
@@ -336,6 +352,10 @@
     limbPose: false, // la vue courante vient-elle de la reconnaissance de pose ?
     points,
     planted,
+    coasting,
+    skeletons: [], // squelettes de la dernière analyse (33 points chacun, repère de l'image caméra, 0..1)
+    poseMs: 0, // durée de la dernière analyse (ms)
+    poseHz: 0, // cadence des analyses (par seconde, lissée)
     poseStatus: 'off', // off | loading | ok | error
     poseCount: 0, // personnes vues par le modèle à la dernière analyse
     poseError: '',
@@ -356,7 +376,7 @@
         const files = await V.FilesetResolver.forVisionTasks(POSE_DIR + 'wasm');
         const make = (delegate) =>
           V.PoseLandmarker.createFromOptions(files, {
-            baseOptions: { modelAssetPath: POSE_DIR + 'pose_landmarker_lite.task', delegate },
+            baseOptions: { modelAssetPath: POSE_DIR + 'pose_landmarker_full.task', delegate },
             runningMode: 'VIDEO',
             numPoses: MAX_POSES,
             minPoseDetectionConfidence: 0.4,
@@ -377,9 +397,9 @@
       if (this.onStatus) this.onStatus(this.status);
     },
 
-    // Analyse l'image caméra courante et range les mains et les pieds trouvés, en coordonnées écran.
+    // Analyse l'image caméra courante et met à jour le suivi des mains et des pieds.
     _detect() {
-      const t0 = performance.now();
+      const t0 = performance.now(), now = t0 / 1000;
       let res;
       try {
         res = landmarker.detectForVideo(video, t0);
@@ -390,68 +410,123 @@
         if (this.onStatus) this.onStatus(this.status);
         return;
       }
+      const list = res.landmarks || [];
       for (const kind in PARTS) {
-        const out = points[kind];
-        out.length = 0;
-        for (const lm of res.landmarks || []) {
+        cands.length = 0;
+        for (const lm of list) {
           for (const ids of PARTS[kind]) {
-            // moyenne des points visibles de la main (ou du pied)
-            let x = 0, y = 0, n = 0;
+            // moyenne des points de la main (ou du pied), pondérée par leur visibilité : un point qui
+            // devient visible ou cesse de l'être ne fait pas sauter la position
+            let x = 0, y = 0, n = 0, s = 0;
             for (const id of ids) {
               const p = lm[id];
-              if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
-              x += p.x;
-              y += p.y;
-              n++;
+              if (!p) continue;
+              const vis = p.visibility === undefined ? 1 : p.visibility;
+              if (vis < VIS_KEEP) continue;
+              x += p.x * vis;
+              y += p.y * vis;
+              n += vis;
+              if (vis > s) s = vis;
             }
             if (!n) continue;
             x /= n;
             y /= n;
-            const w = inv[6] * x + inv[7] * y + inv[8];
-            if (Math.abs(w) < 1e-9) continue;
-            let u = (inv[0] * x + inv[1] * y + inv[2]) / w, v = (inv[3] * x + inv[4] * y + inv[5]) / w;
+            const w = (inv[6] * x + inv[7] * y + inv[8]) * invSign;
+            if (w < 1e-9) continue; // au-delà de la ligne de fuite de la surface
+            let u = (inv[0] * x + inv[1] * y + inv[2]) * invSign / w, v = (inv[3] * x + inv[4] * y + inv[5]) * invSign / w;
             if (S.flipH) u = 1 - u;
             if (S.flipV) v = 1 - v;
-            if (u >= 0 && u < 1 && v >= 0 && v < 1) out.push(u, v);
+            // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
+            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s });
           }
         }
+        this._follow(tracks[kind], now, kind === 'feet');
       }
-      this._plant(t0 / 1000);
-      poseAge = 0;
-      this.poseCount = (res.landmarks || []).length;
+      this.skeletons = list;
+      this.poseCount = list.length;
       if (this.poseCount) unseen = 0;
+      const end = performance.now();
+      this.poseMs = end - t0;
+      if (poseLast >= 0 && now > poseLast) this.poseHz += (1 / (now - poseLast) - this.poseHz) * (this.poseHz ? 0.1 : 1);
+      poseLast = now;
       // on laisse souffler l'affichage : pas plus d'une analyse sur deux tiers du temps
-      poseNext = t0 + Math.max(30, (performance.now() - t0) * 1.5);
+      poseNext = t0 + Math.max(30, (end - t0) * 1.5);
+    },
+
+    // Position d'un suivi `age` secondes après sa dernière observation : il continue sur sa lancée,
+    // de moins en moins vite. Un pied posé ne bouge pas.
+    _ahead(tr, age) {
+      return tr.planted ? 0 : COAST * (1 - Math.exp(-Math.max(0, age) / COAST));
+    },
+
+    // Rattache les positions trouvées par l'analyse (cands) aux mains ou pieds déjà suivis (list).
+    //  - Chaque position va au suivi le plus proche (de sa position prévue ou de sa dernière position).
+    //  - Hystérésis : il faut être bien visible pour créer un suivi, beaucoup moins pour le prolonger.
+    //  - La position est lissée par un filtre « One Euro » : fort au repos, léger en mouvement rapide.
+    //  - Un suivi sans position reste en vie HOLD secondes (voir _limbs), le temps d'être retrouvé.
+    _follow(list, now, isFeet) {
+      pairs.length = 0;
+      for (let i = 0; i < list.length; i++) {
+        const tr = list[i], k = this._ahead(tr, now - tr.t);
+        const ex = tr.x + tr.vx * k, ey = tr.y + tr.vy * k;
+        for (let j = 0; j < cands.length; j++) {
+          const c = cands[j];
+          const d = Math.min(Math.hypot(c.x - ex, c.y - ey), Math.hypot(c.x - tr.x, c.y - tr.y));
+          if (d < GATE) pairs.push([d, i, j]);
+        }
+      }
+      pairs.sort((p, q) => p[0] - q[0]);
+      for (const [, i, j] of pairs) {
+        const tr = list[i], c = cands[j];
+        if (tr.t === now || c.used) continue;
+        c.used = true;
+        const dt = Math.max(1e-3, now - tr.t), ox = tr.x, oy = tr.y;
+        const ad = alpha(D_CUT, dt);
+        tr.dx += ad * ((c.x - ox) / dt - tr.dx);
+        tr.dy += ad * ((c.y - oy) / dt - tr.dy);
+        const a = alpha(MIN_CUT + BETA * Math.hypot(tr.dx, tr.dy), dt);
+        tr.x += a * (c.x - ox);
+        tr.y += a * (c.y - oy);
+        tr.vx += 0.6 * ((tr.x - ox) / dt - tr.vx);
+        tr.vy += 0.6 * ((tr.y - oy) / dt - tr.vy);
+        tr.t = now;
+      }
+      for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
+      for (const c of cands) {
+        if (!c.used && c.s >= VIS_NEW) list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false });
+      }
+      if (isFeet) for (const tr of list) if (tr.t === now) this._plant(tr, now);
     },
 
     // Distingue les pieds posés des pieds en l'air. La caméra ne voit pas la hauteur : un pied qui
     // enjambe un obstacle passe "au-dessus" de lui dans l'image comme s'il marchait dessus. Mais un
-    // pied en l'air se déplace vite, alors qu'un pied d'appui ne bouge pas. On suit donc chaque pied
-    // d'une analyse à la suivante, et on le dit posé s'il a très peu bougé depuis 0,12 s au moins.
-    _plant(now) {
-      const pts = points.feet, next = [];
-      planted.length = 0;
-      for (let k = 0; k < pts.length; k += 2) {
-        const u = pts[k], v = pts[k + 1];
-        let best = -1, bd = 10; // au-delà de 10 cellules, ce n'est plus le même pied
-        for (let j = 0; j < tracks.length; j++) {
-          if (!tracks[j]) continue;
-          const d = Math.hypot((tracks[j].u - u) * GW, (tracks[j].v - v) * GH);
-          if (d < bd) {
-            bd = d;
-            best = j;
-          }
+    // pied en l'air se déplace vite, alors qu'un pied d'appui ne bouge pas. On le dit donc posé s'il
+    // a très peu bougé depuis 0,12 s au moins.
+    _plant(tr, now) {
+      const hist = tr.hist;
+      hist.push(tr.x, tr.y, now);
+      while (hist.length > 3 && now - hist[5] >= 0.12) hist.splice(0, 3); // garde un seul point vieux de 0,12 s ou plus
+      const age = now - hist[2];
+      tr.planted = age >= 0.12 && Math.hypot(tr.x - hist[0], tr.y - hist[1]) / age < STILL;
+    },
+
+    // Allume les cellules à moins d'un rayon du segment (x0, y0)-(x1, y1), en cellules : le trajet
+    // d'une main entre deux images, pour qu'un geste rapide ne saute pas par-dessus une cible.
+    _paint(x0, y0, x1, y1, plant) {
+      const lg = limb.grid, lh = limb.hit, r = 2.2;
+      const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+      const ya = Math.max(0, Math.floor(Math.min(y0, y1) - r)), yb = Math.min(GH - 1, Math.ceil(Math.max(y0, y1) + r));
+      const xa = Math.max(0, Math.floor(Math.min(x0, x1) - r)), xb = Math.min(GW - 1, Math.ceil(Math.max(x0, x1) + r));
+      for (let y = ya; y <= yb; y++) {
+        for (let x = xa; x <= xb; x++) {
+          const qx = x + 0.5 - x0, qy = y + 0.5 - y0;
+          const t = l2 > 0 ? FLP.clamp((qx * dx + qy * dy) / l2, 0, 1) : 0;
+          if ((qx - t * dx) ** 2 + (qy - t * dy) ** 2 > RADIUS2) continue;
+          lg[y * GW + x] = 1;
+          lh[y * GW + x] = 1;
+          if (plant) plantMask[y * GW + x] = 1;
         }
-        const hist = best >= 0 ? tracks[best].hist : [];
-        if (best >= 0) tracks[best] = null;
-        hist.push(u, v, now);
-        while (hist.length > 3 && now - hist[5] >= 0.12) hist.splice(0, 3); // garde un seul point vieux de 0,12 s ou plus
-        const age = now - hist[2];
-        const speed = age >= 0.12 ? Math.hypot((u - hist[0]) * GW, (v - hist[1]) * GH) / age : Infinity;
-        planted.push(speed < STILL);
-        next.push({ u, v, hist });
       }
-      tracks = next;
     },
 
     _limbs(dt, newFrame) {
@@ -470,7 +545,6 @@
       if (S.pose && this.poseStatus === 'off') this.loadPose();
       if (S.pose && landmarker) {
         if (newFrame && performance.now() >= poseNext) this._detect();
-        poseAge += dt;
         unseen += dt;
       }
       // Le modèle ne voit personne (caméra trop à la verticale, joueur trop petit ou trop sombre) :
@@ -492,18 +566,25 @@
         plantMask[i] = ptr[i];
         if (ptr[i]) lg[i] = 1;
       }
-      // une main perdue de vue s'efface au bout d'un quart de seconde
-      const pts = poseAge < 0.25 ? points[kind] : [];
-      for (let k = 0; k < pts.length; k += 2) {
-        const cx = pts[k] * GW, cy = pts[k + 1] * GH;
-        for (let y = Math.max(0, Math.floor(cy - 2)); y <= cy + 2 && y < GH; y++) {
-          for (let x = Math.max(0, Math.floor(cx - 2)); x <= cx + 2 && x < GW; x++) {
-            if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 > 4.5) continue;
-            lg[y * GW + x] = 1;
-            lh[y * GW + x] = 1;
-            if (kind === 'feet' && planted[k >> 1]) plantMask[y * GW + x] = 1;
-          }
-        }
+      // Chaque main (ou pied) suivie allume un disque à sa position du moment : celle de la dernière
+      // analyse, prolongée par sa vitesse (l'analyse est plus lente que l'affichage, et une main
+      // perdue de vue un court instant continue sur sa lancée). Le disque balaie le trajet parcouru
+      // depuis l'image précédente.
+      const now = performance.now() / 1000, pts = points[kind];
+      pts.length = planted.length = coasting.length = 0;
+      for (const tr of tracks[kind]) {
+        const age = now - tr.t;
+        if (age > HOLD) continue;
+        const k = this._ahead(tr, age), x = tr.x + tr.vx * k, y = tr.y + tr.vy * k;
+        const fresh = now - tr.pt > 0.1; // pas peinte récemment : pas de trajet à balayer
+        this._paint(fresh ? x : tr.px, fresh ? y : tr.py, x, y, kind === 'feet' && tr.planted);
+        tr.px = x;
+        tr.py = y;
+        tr.pt = now;
+        if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
+        pts.push(x / GW, y / GH);
+        planted.push(kind === 'feet' && tr.planted);
+        coasting.push(tr.t < poseLast);
       }
       for (let i = 0; i < N; i++) limbMask[i] = lg[i] >= 0.5 ? 1 : 0;
     },

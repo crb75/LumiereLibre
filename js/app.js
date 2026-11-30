@@ -262,9 +262,50 @@
       pctx.fillStyle = '#04201c';
       pctx.fillText(String(i + 1), x, y + 0.5);
     });
+    drawSkeletons(pw, ph);
     $('activity').textContent = M.status === 'ok' ? `Activité : ${Math.round(M.activity * 100)} %` : '';
-    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue`, error: `indisponible (${M.poseError})` }[M.poseStatus];
+    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
+  }
+
+  // Squelettes vus par la reconnaissance de pose, sur l'aperçu caméra. La couleur dit la confiance du
+  // modèle dans chaque point : vert = bien visible, orange = douteux, rouge = deviné. Le pourcentage
+  // est celui des poignets et des chevilles, d'où viennent les mains et les pieds suivis.
+  const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28],
+    [15, 17], [15, 19], [17, 19], [16, 18], [16, 20], [18, 20], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32]];
+  const visOf = (p) => (p.visibility === undefined ? 1 : p.visibility);
+  const visColor = (v) => (v >= 0.6 ? '#39ff14' : v >= 0.3 ? '#ffa94d' : '#ff5c5c');
+  function drawSkeletons(pw, ph) {
+    if (!S.pose || !M.track || M.poseStatus !== 'ok') return;
+    pctx.lineWidth = 2;
+    pctx.font = '600 10px system-ui, sans-serif';
+    pctx.textAlign = 'left';
+    pctx.textBaseline = 'middle';
+    for (const lm of M.skeletons) {
+      for (const [a, b] of BONES) {
+        if (!lm[a] || !lm[b]) continue;
+        pctx.strokeStyle = visColor(Math.min(visOf(lm[a]), visOf(lm[b])));
+        pctx.beginPath();
+        pctx.moveTo(lm[a].x * pw, lm[a].y * ph);
+        pctx.lineTo(lm[b].x * pw, lm[b].y * ph);
+        pctx.stroke();
+      }
+      for (let i = 0; i < lm.length; i++) {
+        if (i > 0 && i < 11) continue; // du visage, on ne garde que le nez
+        const v = visOf(lm[i]), x = lm[i].x * pw, y = lm[i].y * ph;
+        pctx.fillStyle = visColor(v);
+        pctx.beginPath();
+        pctx.arc(x, y, 2.5, 0, FLP.TAU);
+        pctx.fill();
+        if (i === 15 || i === 16 || i === 27 || i === 28) {
+          const text = Math.round(v * 100) + ' %';
+          pctx.fillStyle = 'rgba(0,0,0,0.65)';
+          pctx.fillRect(x + 5, y - 6, pctx.measureText(text).width + 4, 12);
+          pctx.fillStyle = visColor(v);
+          pctx.fillText(text, x + 7, y + 0.5);
+        }
+      }
+    }
   }
 
   // ---------- mire et visualisation de la détection ----------
@@ -313,7 +354,7 @@
         : M.poseStatus === 'error' ? `modèle de pose indisponible (${M.poseError})`
         : 'le modèle de pose ne voit personne';
       const text = M.limbPose
-        ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}`
+        ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}, ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} analyses/s`
         : `Suivi des ${what} par le mouvement seul (${why})`;
       const fs = Math.max(14, Math.round(Math.min(W, H) * 0.028));
       ctx.font = `600 ${fs}px system-ui, sans-serif`;
@@ -329,12 +370,15 @@
       const pts = M.points[M.track];
       ctx.lineWidth = 3;
       for (let k = 0; k < pts.length; k += 2) {
-        // cercle jaune : pied posé au sol ; blanc : main, ou pied en mouvement
-        ctx.strokeStyle = M.track === 'feet' && M.planted[k >> 1] ? '#ffd43b' : '#fff';
+        // cercle jaune : pied posé au sol ; blanc : main, ou pied en mouvement ;
+        // en pointillés : perdu de vue à la dernière analyse, prolongé sur sa lancée
+        ctx.strokeStyle = M.planted[k >> 1] ? '#ffd43b' : '#fff';
+        ctx.setLineDash(M.coasting[k >> 1] ? [8, 8] : []);
         ctx.beginPath();
         ctx.arc(pts[k] * W, pts[k + 1] * H, Math.min(W, H) * 0.03, 0, Math.PI * 2);
         ctx.stroke();
       }
+      ctx.setLineDash([]);
     }
   }
 
