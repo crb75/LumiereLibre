@@ -3,110 +3,30 @@
 // Un jouet qui n'est pas sur la liste coûte une canne à sucre ; chaque liste complétée rapporte un cookie.
 (function () {
   const FLP = window.FLP;
-  const LIVES = 5, PAUSE = 8, PARTY = 3, IMMUNE = 1.5;
+  const LIVES = 5, PAUSE = 8, IMMUNE = 1.5;
+  const PARTY = 4.5, FIREWORKS = 3.2; // la fête dure le temps du « Ho ho ho ! » ; les étoiles jaillissent au début
   const WIND = 0.5, SWING = 0.25; // le lutin arme son bras, puis lance
   const TOYS = ['🧸', '🚗', '⚽', '🤖', '🚂', '🦆', '🥁', '🚀', '🎸', '🎲', '🎺', '🚁'];
   const EMOJI = 'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   const SPARKS = ['255,224,102', '255,255,255', '255,135,135', '140,233,154', '116,192,252'];
 
-  // « Ho ! Ho ! Hooo ! » chanté, sans fichier audio. Chaque « ho » est une voix de synthèse :
-  //  - deux dents de scie légèrement désaccordées (le timbre des cordes vocales), avec un vibrato ;
-  //  - trois filtres « formants » qui en font une voyelle : un « o » ouvert qui se referme vers « ou » ;
-  //  - un souffle passé dans les mêmes filtres juste avant, pour le « h ».
-  // Les trois notes descendent un accord majeur (sol, mi, do), la dernière est tenue, et des grelots
-  // de traîneau tintent par-dessus.
+  // Le « Ho ho ho ! » du Père Noël : un enregistrement d'un peu plus de 4 secondes (snd/hohoho.mp3).
+  // Si le fichier manque ou ne peut pas être lu, un simple carillon le remplace.
+  const voice = new Audio('snd/hohoho.mp3');
+  voice.preload = 'auto';
+  function chime() {
+    FLP.sound.play(1047, 0.5, 'sine', 0.12, 1);
+    FLP.sound.play(1568, 0.7, 'sine', 0.08, 1);
+  }
   function hoHoHo() {
     if (!FLP.settings.sound) return;
     try {
-      const snd = FLP.sound;
-      const ac = snd.ctx || (snd.ctx = new (window.AudioContext || window.webkitAudioContext)());
-      if (ac.state === 'suspended') ac.resume();
-      const out = ac.createDynamicsCompressor(); // évite la saturation quand voix et grelots se superposent
-      out.connect(ac.destination);
-      const T0 = ac.currentTime + 0.1;
-      const hiss = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.15), ac.sampleRate);
-      const d = hiss.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-
-      // [instant, fréquence, durée]
-      [[0, 196, 0.34], [0.42, 164.8, 0.34], [0.84, 130.8, 0.85]].forEach(([at, f, dur]) => {
-        const t = T0 + at, end = t + dur;
-        const voice = ac.createGain(); // entrée commune des formants
-        const env = ac.createGain();
-        env.gain.setValueAtTime(0.0001, t - 0.09);
-        env.gain.linearRampToValueAtTime(0.5, t - 0.02); // le souffle du « h »
-        env.gain.linearRampToValueAtTime(1, t + 0.05); // l'attaque de la voyelle
-        env.gain.setValueAtTime(1, t + dur * 0.55);
-        env.gain.exponentialRampToValueAtTime(0.001, end);
-        env.connect(out);
-        // formants : [départ, arrivée, largeur (Q), niveau]
-        for (const [f0, f1, q, g] of [[560, 400, 4, 1], [920, 760, 6, 0.75], [2600, 2400, 7, 0.3]]) {
-          const bp = ac.createBiquadFilter();
-          bp.type = 'bandpass';
-          bp.Q.value = q;
-          bp.frequency.setValueAtTime(f0, t);
-          bp.frequency.linearRampToValueAtTime(f1, end);
-          const lvl = ac.createGain();
-          lvl.gain.value = g;
-          voice.connect(bp).connect(lvl).connect(env);
-        }
-        // un peu de son direct, adouci, pour le coffre
-        const body = ac.createBiquadFilter();
-        body.type = 'lowpass';
-        body.frequency.value = 500;
-        const bodyLvl = ac.createGain();
-        bodyLvl.gain.value = 0.3;
-        voice.connect(body).connect(bodyLvl).connect(env);
-
-        const lfo = ac.createOscillator(); // vibrato, qui s'installe sur la note tenue
-        lfo.frequency.value = 5.5;
-        const depth = ac.createGain();
-        depth.gain.setValueAtTime(0, t);
-        depth.gain.linearRampToValueAtTime(f * 0.018, t + Math.min(dur, 0.4));
-        lfo.connect(depth);
-        lfo.start(t);
-        lfo.stop(end + 0.05);
-        const src = ac.createGain();
-        src.gain.value = 0.55;
-        src.connect(voice);
-        for (const cents of [-7, 7]) {
-          const osc = ac.createOscillator();
-          osc.type = 'sawtooth';
-          osc.detune.value = cents;
-          // chaque « ho » attaque un peu haut puis se pose sur sa note, comme un éclat de rire
-          osc.frequency.setValueAtTime(f * 1.09, t);
-          osc.frequency.exponentialRampToValueAtTime(f, t + 0.08);
-          osc.frequency.setValueAtTime(f, t + dur * 0.7);
-          osc.frequency.exponentialRampToValueAtTime(f * 0.94, end);
-          depth.connect(osc.frequency);
-          osc.connect(src);
-          osc.start(t);
-          osc.stop(end + 0.05);
-        }
-        const h = ac.createBufferSource();
-        h.buffer = hiss;
-        const hLvl = ac.createGain();
-        hLvl.gain.setValueAtTime(0.9, t - 0.09);
-        hLvl.gain.linearRampToValueAtTime(0.0001, t + 0.05);
-        h.connect(hLvl).connect(voice);
-        h.start(t - 0.09);
-      });
-
-      // grelots : à chaque secousse, quelques partiels aigus très brefs, jamais tout à fait les mêmes
-      for (let i = 0; i < 10; i++) {
-        const t = T0 + i * 0.21 + (i % 2 ? 0.03 : 0);
-        for (const f of [2637, 3520, 4435, 5588]) {
-          const osc = ac.createOscillator();
-          osc.frequency.value = f * (1 + (Math.random() - 0.5) * 0.03);
-          const g = ac.createGain();
-          g.gain.setValueAtTime(i % 2 ? 0.02 : 0.035, t);
-          g.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
-          osc.connect(g).connect(out);
-          osc.start(t);
-          osc.stop(t + 0.16);
-        }
-      }
-    } catch (e) { /* audio indisponible */ }
+      voice.currentTime = 0;
+      const p = voice.play();
+      if (p) p.catch(chime);
+    } catch (e) {
+      chime();
+    }
   }
 
   FLP.register({
@@ -536,7 +456,7 @@
             // feu d'artifice : des gerbes d'étoiles jaillissent de la hotte
             party -= dt;
             fire -= dt;
-            if (party > PARTY - 1.6 && fire <= 0) {
+            if (party > PARTY - FIREWORKS && fire <= 0) {
               fire = 0.035;
               for (let j = 0; j < 3; j++) {
                 const a = -Math.PI / 2 + FLP.rand(-0.85, 0.85), sp = S * FLP.rand(0.5, 1.25);

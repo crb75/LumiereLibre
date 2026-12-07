@@ -210,7 +210,8 @@ avec 5 cannes, communes à tous les joueurs ; après une erreur, on ne peut plus
 seconde et demie. Un jouet déjà coché, attrapé une seconde fois, disparaît sans rien coûter. Rien ne
 s'attrape tout près des lutins, sur les bords gauche et droit de l'image.
 
-Quand toute la liste est dans la hotte, le Père Noël lance un joyeux « Ho ho ho ! », des étoiles jaillissent
+Quand toute la liste est dans la hotte, le Père Noël lance un joyeux « Ho ho ho ! » (l'enregistrement
+`snd/hohoho.mp3` ; s'il manque, un carillon le remplace), des étoiles jaillissent
 de la hotte en feu d'artifice, les lutins gagnent un cookie (affiché sous les cannes à sucre) et une nouvelle
 liste apparaît. Les listes s'allongent (3 jouets, puis 4 après 2 cookies et 5 après 5 cookies) et les lutins
 lancent de plus en plus vite. La partie s'arrête à la dernière canne perdue ; le score est le nombre de cookies.
