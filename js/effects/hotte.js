@@ -40,6 +40,19 @@
     }
   }
 
+  // La hotte (img/hotte.png, fond transparent). Ce qui sort de la hotte est dessiné entre deux couches de la
+  // même image : l'image entière, puis de nouveau sa partie avant. FRONT en donne le contour, en fractions
+  // de la largeur et de la hauteur : il suit le haut du rebord de devant. OPEN_X : milieu de l'ouverture.
+  // Si l'image ne se charge pas, le jeu dessine sa propre hotte.
+  const sackImg = new Image();
+  sackImg.src = 'img/hotte.png';
+  const SACK_RATIO = 791 / 846, OPEN_X = 0.452;
+  const FRONT = [
+    [0, 1], [0, 0.126], [0.124, 0.126], [0.142, 0.153], [0.189, 0.169], [0.236, 0.178], [0.284, 0.191], [0.331, 0.202],
+    [0.378, 0.185], [0.426, 0.18], [0.473, 0.183], [0.52, 0.193], [0.567, 0.206], [0.615, 0.181], [0.662, 0.149],
+    [0.709, 0.128], [0.757, 0.11], [0.786, 0.088], [1, 0.088], [1, 1],
+  ];
+
   // Le Grinch : à chaque mauvais jouet, sa tête sort de la hotte (img/grinch.png, fond transparent)
   // et il ricane (snd/riregrinch.mp3, un peu moins de 4 secondes). Sans l'image, on n'a que le rire ;
   // sans le son, un simple bourdonnement.
@@ -73,7 +86,8 @@
       const cx = w / 2;
       const FY = h * 0.93; // sol
       const RT = S * 0.05; // rayon d'un jouet
-      const HW = S * 0.12, HH = S * 0.2, MY = FY - HH; // hotte : demi-largeur, hauteur, hauteur de l'ouverture
+      const SW = S * 0.3, SH = SW * SACK_RATIO; // taille de l'image de la hotte
+      const HW = S * 0.12, HH = SH * 0.85, MY = FY - HH; // hotte : demi-largeur de l'ouverture, hauteur de l'ouverture au-dessus du sol
       const U = S * 0.05; // unité des lutins dessinés par le jeu (dessin de secours)
       const EH = S * 0.17; // hauteur d'un lutin de la planche d'images
       const SIDE = w * 0.16; // les deux bords de l'image sont le coin des lutins : on n'y attrape rien
@@ -431,13 +445,41 @@
         ctx.restore();
       }
 
+      const sackReady = () => sackImg.complete && sackImg.naturalWidth > 0;
+      // l'image de la hotte, posée au sol, l'ouverture centrée ; elle s'écrase un peu quand un jouet y tombe
+      function sackImage(ctx) {
+        ctx.translate(cx, FY);
+        ctx.scale(1 + 0.03 * bump, 1 - 0.04 * bump);
+        ctx.drawImage(sackImg, -SW * OPEN_X, -SH * 0.985, SW, SH);
+      }
+
+      // fond de la hotte, et jouets déjà trouvés qui en dépassent
       function drawBag(ctx) {
         const b = bump * HH * 0.05;
-        // les jouets déjà trouvés dépassent de la hotte
+        if (sackReady()) {
+          ctx.save();
+          sackImage(ctx);
+          ctx.restore();
+        }
         bag.forEach((k, i) => {
           const n = bag.length, off = n > 1 ? (i / (n - 1) - 0.5) * HW * 1.1 : 0;
           emoji(ctx, k, cx + off, MY - RT * (0.35 + 0.25 * (i % 2)) + b, RT * 1.4, (i % 2 ? 0.25 : -0.25));
         });
+      }
+
+      // devant de la hotte, par-dessus ce qui en sort
+      function drawBagFront(ctx) {
+        const b = bump * HH * 0.05;
+        if (sackReady()) {
+          ctx.save();
+          ctx.beginPath();
+          for (const [fx, fy] of FRONT) ctx.lineTo(cx + (fx - OPEN_X) * SW, FY + (fy - 0.985) * SH);
+          ctx.clip();
+          sackImage(ctx);
+          ctx.restore();
+          return;
+        }
+        // dessin de secours
         ctx.fillStyle = '#c92a2a';
         ctx.beginPath();
         ctx.moveTo(cx - HW * 0.66, MY + b);
@@ -459,8 +501,8 @@
       function drawGrinch(ctx) {
         if (grinch <= 0 || !grinchImg.complete || !grinchImg.naturalWidth) return;
         const k = Math.min(1, (GRINCH - grinch) / RISE, grinch / SINK);
-        const gw = S * 0.26, gh = (gw * grinchImg.naturalHeight) / grinchImg.naturalWidth;
-        const base = MY + HH * 0.07;
+        const gw = S * 0.22, gh = (gw * grinchImg.naturalHeight) / grinchImg.naturalWidth;
+        const base = MY + SH * 0.06;
         ctx.save();
         ctx.beginPath();
         ctx.rect(cx - gw, base - gh * 1.3, gw * 2, gh * 1.3); // rien ne dépasse sous le rebord
@@ -577,6 +619,7 @@
           }
           drawBag(ctx);
           drawGrinch(ctx);
+          drawBagFront(ctx);
           drawList(ctx);
 
           for (const t of toys) {
