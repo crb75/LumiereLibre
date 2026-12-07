@@ -198,7 +198,8 @@ les boules tombent vite. Les mouvements tout près d'une boule qui tombe sont ig
 
 ## La hotte du Père Noël
 
-À gauche, trois lutins lancent des jouets, qui retombent en cloche vers le sol. En haut à droite, la liste
+De chaque côté de l'image, trois lutins lancent des jouets, qui retombent en cloche vers le sol : il faut
+surveiller les deux côtés à la fois. En haut à droite, la liste
 au Père Noël montre en dessins les jouets à trouver ; au milieu, au sol, sa hotte attend. Les joueurs sont
 les lutins chargés de la remplir, seul ou à deux : il faut attraper au vol (de la main au mur, du pied au
 sol) les jouets de la liste, dans n'importe quel ordre. Un jouet attrapé file dans la hotte et il est coché
@@ -207,7 +208,7 @@ sur la liste. Un jouet de la liste qui touche le sol n'est pas perdu : les lutin
 Attraper un jouet qui n'est pas sur la liste coûte une vie, représentée par une canne à sucre. On démarre
 avec 5 cannes, communes à tous les joueurs ; après une erreur, on ne peut plus se tromper pendant une
 seconde et demie. Un jouet déjà coché, attrapé une seconde fois, disparaît sans rien coûter. Rien ne
-s'attrape tout près des lutins, dans la partie gauche de l'image.
+s'attrape tout près des lutins, sur les bords gauche et droit de l'image.
 
 Quand toute la liste est dans la hotte, le Père Noël lance un joyeux « Ho ho ho ! », des étoiles jaillissent
 de la hotte en feu d'artifice, les lutins gagnent un cookie (affiché sous les cannes à sucre) et une nouvelle

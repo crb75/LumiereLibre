@@ -1,4 +1,4 @@
-// La hotte du Père Noël : à gauche, des lutins lancent des jouets. En haut à droite, la liste au
+// La hotte du Père Noël : à gauche et à droite, des lutins lancent des jouets. En haut à droite, la liste au
 // Père Noël montre ceux qu'il faut attraper (de la main au mur, du pied au sol) pour remplir la hotte.
 // Un jouet qui n'est pas sur la liste coûte une canne à sucre ; chaque liste complétée rapporte un cookie.
 (function () {
@@ -73,8 +73,16 @@
       const RT = S * 0.05; // rayon d'un jouet
       const HW = S * 0.12, HH = S * 0.2, MY = FY - HH; // hotte : demi-largeur, hauteur, hauteur de l'ouverture
       const U = S * 0.05; // taille d'un lutin
-      const LEFT = w * 0.16; // à gauche de cette limite, c'est le coin des lutins : on n'y attrape rien
-      const elves = [0.36, 0.58, 0.8].map((v, i) => ({ x: w * (0.05 + 0.025 * (i % 2)), y: h * v, hold: -1, wind: 0, swing: 0, ph: i * 2 }));
+      const SIDE = w * 0.16; // les deux bords de l'image sont le coin des lutins : on n'y attrape rien
+      const SHELF = w * 0.13;
+      // trois lutins de chaque côté ; dir : sens du lancer (1 pour ceux de gauche, -1 pour ceux de droite)
+      const elves = [];
+      for (const dir of [1, -1]) {
+        [0.36, 0.58, 0.8].forEach((v, i) => {
+          const off = w * (0.05 + 0.025 * ((i + (dir < 0 ? 1 : 0)) % 2));
+          elves.push({ x: dir > 0 ? off : w - off, y: h * v, dir, hold: -1, wind: 0, swing: 0, ph: i * 2 + (dir < 0 ? 1 : 0) });
+        });
+      }
       const sky = [];
       for (let i = 0; i < 70; i++) sky.push({ x: FLP.rand(w), y: FLP.rand(h * 0.85), r: FLP.rand(1, 2.4), ph: FLP.rand(FLP.TAU) });
 
@@ -113,11 +121,12 @@
         return Math.floor(FLP.rand(TOYS.length));
       }
 
-      // Le jouet décrit une cloche et retombe au sol, à côté de la hotte : il faut l'attraper au vol.
+      // Le jouet décrit une cloche et retombe au sol, à côté de la hotte et avant le coin des lutins
+      // d'en face : il faut l'attraper au vol.
       function launch(e) {
-        const x0 = e.x + U * 0.9, y0 = e.y - U * 1.7;
+        const x0 = e.x + e.dir * U * 0.9, y0 = e.y - U * 1.7;
         let tx;
-        do tx = FLP.rand(w * 0.22, w * 0.96); while (Math.abs(tx - cx) < HW * 1.4);
+        do tx = e.x + e.dir * FLP.rand(w * 0.17, w * 0.75); while (Math.abs(tx - cx) < HW * 1.4);
         const T = FLP.rand(3.2, 4.4) * Math.max(0.6, 1 - 0.03 * cookies);
         const vy = -h * FLP.rand(0.05, 0.22);
         toys.push({
@@ -236,7 +245,7 @@
             t.y = FY - RT;
             t.state = 'land';
             t.t = 0;
-          } else if (party <= 0 && t.age > 0.4 && t.x > LEFT && touched(m, t) && !grab(t)) {
+          } else if (party <= 0 && t.age > 0.4 && t.x > SIDE && t.x < w - SIDE && touched(m, t) && !grab(t)) {
             toys.splice(i, 1);
             if (pause > 0) return;
           }
@@ -303,7 +312,7 @@
         }
       }
 
-      // lutin de profil, tourné vers la droite ; (x, y) : ses pieds
+      // lutin de profil, tourné vers le centre de l'image ; (x, y) : ses pieds
       function drawElf(ctx, e) {
         const u = U;
         // angle du bras : pendant, armé vers l'arrière, puis fouetté vers l'avant
@@ -313,6 +322,7 @@
         const hop = party > 0 ? -Math.abs(Math.sin(time * 9 + e.ph)) * u * 0.3 : 0;
         ctx.save();
         ctx.translate(e.x, e.y + hop);
+        ctx.scale(e.dir, 1);
         ctx.lineCap = 'round';
         ctx.strokeStyle = '#1c5c29';
         ctx.lineWidth = u * 0.22;
@@ -380,7 +390,11 @@
         ctx.beginPath();
         ctx.arc(ex, ey, u * 0.13, 0, FLP.TAU);
         ctx.fill();
-        if (e.hold >= 0) emoji(ctx, e.hold, ex, ey - u * 0.5, RT * 1.5);
+        if (e.hold >= 0) {
+          ctx.translate(ex, ey - u * 0.5);
+          ctx.scale(e.dir, 1); // le jouet, lui, n'est pas retourné
+          emoji(ctx, e.hold, 0, 0, RT * 1.5);
+        }
         ctx.restore();
       }
 
@@ -505,9 +519,10 @@
           // l'atelier : une étagère par lutin
           for (const e of elves) {
             ctx.fillStyle = '#5a3a1e';
-            ctx.fillRect(0, e.y, w * 0.13, S * 0.02);
+            const x0 = e.dir > 0 ? 0 : w - SHELF;
+            ctx.fillRect(x0, e.y, SHELF, S * 0.02);
             ctx.fillStyle = '#7a5230';
-            ctx.fillRect(0, e.y, w * 0.13, S * 0.006);
+            ctx.fillRect(x0, e.y, SHELF, S * 0.006);
             drawElf(ctx, e);
           }
           drawBag(ctx);
