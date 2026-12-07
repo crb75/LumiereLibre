@@ -53,7 +53,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
-Briques de lumière, Le chat et le sapin,
+Briques de lumière, Le chat et le sapin, La hotte du Père Noël,
 Patinoire (sol et mur), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre (sol uniquement).
 
 ## Sol ou mur
@@ -67,7 +67,7 @@ Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) cha
 ## Mains au mur, pieds au sol
 
 Dans les jeux (Bulles, Chasse aux étoiles, Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière,
-Le chat et le sapin, Patinoire, Le sol est de la lave, Saute-dalles, La montre), le reste du corps est ignoré : on joue
+Le chat et le sapin, La hotte du Père Noël, Patinoire, Le sol est de la lave, Saute-dalles, La montre), le reste du corps est ignoré : on joue
 avec les **mains** quand on projette au mur, avec les **pieds** quand on projette au sol. Les effets
 d'ambiance (eau, feuilles, peinture, étang) réagissent toujours à tout le corps.
 
@@ -195,6 +195,27 @@ se trouver sous la boule quand elle arrive. Les boules rouges valent 1 point, le
 et les dorées, les plus rares, 10. Une boule qui touche le sol se casse et coûte une vie ; la partie
 s'arrête à la troisième boule cassée. Plus le panier se remplit, plus le chat est rapide et pressé, et plus
 les boules tombent vite. Les mouvements tout près d'une boule qui tombe sont ignorés.
+
+## La hotte du Père Noël
+
+À gauche, trois lutins lancent des jouets, qui retombent en cloche vers le sol. En haut à droite, la liste
+au Père Noël montre en dessins les jouets à trouver ; au milieu, au sol, sa hotte attend. Les joueurs sont
+les lutins chargés de la remplir, seul ou à deux : il faut attraper au vol (de la main au mur, du pied au
+sol) les jouets de la liste, dans n'importe quel ordre. Un jouet attrapé file dans la hotte et il est coché
+sur la liste. Un jouet de la liste qui touche le sol n'est pas perdu : les lutins le relanceront.
+
+Attraper un jouet qui n'est pas sur la liste coûte une vie, représentée par une canne à sucre. On démarre
+avec 5 cannes, communes à tous les joueurs ; après une erreur, on ne peut plus se tromper pendant une
+seconde et demie. Un jouet déjà coché, attrapé une seconde fois, disparaît sans rien coûter. Rien ne
+s'attrape tout près des lutins, dans la partie gauche de l'image.
+
+Quand toute la liste est dans la hotte, le Père Noël lance un joyeux « Ho ho ho ! », des étoiles jaillissent
+de la hotte en feu d'artifice, les lutins gagnent un cookie (affiché sous les cannes à sucre) et une nouvelle
+liste apparaît. Les listes s'allongent (3 jouets, puis 4 après 2 cookies et 5 après 5 cookies) et les lutins
+lancent de plus en plus vite. La partie s'arrête à la dernière canne perdue ; le score est le nombre de cookies.
+
+Ce jeu est fait pour la reconnaissance de pose. Sans elle, la caméra peut prendre un jouet projeté qui
+tombe pour un mouvement : baissez alors la sensibilité.
 
 ## Patinoire
 
