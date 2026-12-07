@@ -5,6 +5,7 @@
   const FLP = window.FLP;
   const LIVES = 5, PAUSE = 8, IMMUNE = 1.5;
   const PARTY = 4.5, FIREWORKS = 3.2; // la fête dure le temps du « Ho ho ho ! » ; les étoiles jaillissent au début
+  const GRINCH = 2.6, RISE = 0.25, SINK = 0.35; // le Grinch sort de la hotte, ricane, puis replonge
   const WIND = 0.5, SWING = 0.25; // le lutin arme son bras, puis lance
   const TOYS = ['🧸', '🚗', '⚽', '🤖', '🚂', '🦆', '🥁', '🚀', '🎸', '🎲', '🎺', '🚁'];
   const EMOJI = 'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
@@ -36,6 +37,27 @@
       if (p) p.catch(chime);
     } catch (e) {
       chime();
+    }
+  }
+
+  // Le Grinch : à chaque mauvais jouet, sa tête sort de la hotte (img/grinch.png, fond transparent)
+  // et il ricane (snd/riregrinch.mp3, un peu moins de 4 secondes). Sans l'image, on n'a que le rire ;
+  // sans le son, un simple bourdonnement.
+  const grinchImg = new Image();
+  grinchImg.src = 'img/grinch.png';
+  const laugh = new Audio('snd/riregrinch.mp3');
+  laugh.preload = 'auto';
+  const buzz = () => FLP.sound.play(180, 0.3, 'sawtooth', 0.14, 0.5);
+  function grinchLaugh() {
+    if (!FLP.settings.sound) return;
+    try {
+      // un rire déjà en cours n'est pas coupé à son début par une nouvelle erreur
+      if (!laugh.paused && !laugh.ended && laugh.currentTime < 2) return;
+      laugh.currentTime = 0;
+      const p = laugh.play();
+      if (p) p.catch(buzz);
+    } catch (e) {
+      buzz();
     }
   }
 
@@ -71,7 +93,7 @@
 
       const toys = [], P = [], labels = [], bag = [];
       let list = [], cookies = 0, best = 0, lives = LIVES;
-      let pause = 0, party = 0, immune = 0, hurt = 0, bump = 0, time = 0, nextThrow = 1.5, fire = 0;
+      let pause = 0, party = 0, immune = 0, hurt = 0, bump = 0, grinch = 0, time = 0, nextThrow = 1.5, fire = 0;
 
       function newList() {
         const n = cookies < 2 ? 3 : cookies < 5 ? 4 : 5;
@@ -188,7 +210,9 @@
         if (immune > 0) return true; // répit : le mauvais jouet poursuit sa chute
         puff(t.x, t.y, '255,107,107', 14);
         labels.push({ x: t.x, y: t.y, text: '✗', life: 1, color: '#ff6b6b' });
-        FLP.sound.play(180, 0.3, 'sawtooth', 0.14, 0.5);
+        // le Grinch surgit et ricane, sans rien interrompre : les jouets continuent de tomber
+        grinch = grinch > SINK ? Math.max(grinch, GRINCH - RISE) : GRINCH;
+        grinchLaugh();
         hurt = 1;
         immune = IMMUNE;
         if (--lives <= 0) gameOver();
@@ -431,6 +455,22 @@
         ctx.fill();
       }
 
+      // La tête du Grinch monte de l'ouverture de la hotte, les pattes posées sur le rebord, et tremble de rire.
+      function drawGrinch(ctx) {
+        if (grinch <= 0 || !grinchImg.complete || !grinchImg.naturalWidth) return;
+        const k = Math.min(1, (GRINCH - grinch) / RISE, grinch / SINK);
+        const gw = S * 0.26, gh = (gw * grinchImg.naturalHeight) / grinchImg.naturalWidth;
+        const base = MY + HH * 0.07;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx - gw, base - gh * 1.3, gw * 2, gh * 1.3); // rien ne dépasse sous le rebord
+        ctx.clip();
+        ctx.translate(cx, base);
+        ctx.rotate(Math.sin(time * 16) * 0.035 * k);
+        ctx.drawImage(grinchImg, -gw / 2, -gh * k * (2 - k), gw, gh);
+        ctx.restore();
+      }
+
       function drawList(ctx) {
         const m = S * 0.03, IS = S * 0.085, pad = S * 0.018, th = S * 0.04;
         const pw = list.length * IS + pad * 2, ph = IS + th + pad * 2;
@@ -471,6 +511,7 @@
           time += dt;
           hurt = Math.max(0, hurt - dt * 2);
           bump = Math.max(0, bump - dt * 5);
+          grinch = Math.max(0, grinch - dt);
           immune = Math.max(0, immune - dt);
           for (let i = P.length - 1; i >= 0; i--) {
             const p = P[i];
@@ -535,6 +576,7 @@
             drawElf(ctx, e);
           }
           drawBag(ctx);
+          drawGrinch(ctx);
           drawList(ctx);
 
           for (const t of toys) {

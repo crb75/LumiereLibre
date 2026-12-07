@@ -205,7 +205,9 @@ les lutins chargés de la remplir, seul ou à deux : il faut attraper au vol (de
 sol) les jouets de la liste, dans n'importe quel ordre. Un jouet attrapé file dans la hotte et il est coché
 sur la liste. Un jouet de la liste qui touche le sol n'est pas perdu : les lutins le relanceront.
 
-Attraper un jouet qui n'est pas sur la liste coûte une vie, représentée par une canne à sucre. On démarre
+Attraper un jouet qui n'est pas sur la liste coûte une vie, représentée par une canne à sucre : la tête du
+Grinch sort alors de la hotte en ricanant (`img/grinch.png` et `snd/riregrinch.mp3`), pendant que les jouets
+continuent de tomber. On démarre
 avec 5 cannes, communes à tous les joueurs ; après une erreur, on ne peut plus se tromper pendant une
 seconde et demie. Un jouet déjà coché, attrapé une seconde fois, disparaît sans rien coûter. Rien ne
 s'attrape tout près des lutins, sur les bords gauche et droit de l'image.
