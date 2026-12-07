@@ -216,6 +216,9 @@ de la hotte en feu d'artifice, les lutins gagnent un cookie (affiché sous les c
 liste apparaît. Les listes s'allongent (3 jouets, puis 4 après 2 cookies et 5 après 5 cookies) et les lutins
 lancent de plus en plus vite. La partie s'arrête à la dernière canne perdue ; le score est le nombre de cookies.
 
+Les lutins viennent de la planche `img/lutins.png` (douze modèles sur fond transparent, six tirés au sort à
+chaque lancement du jeu) ; si elle manque, le jeu les dessine lui-même.
+
 Ce jeu est fait pour la reconnaissance de pose. Sans elle, la caméra peut prendre un jouet projeté qui
 tombe pour un mouvement : baissez alors la sensibilité.
 

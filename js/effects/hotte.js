@@ -10,6 +10,16 @@
   const EMOJI = 'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   const SPARKS = ['255,224,102', '255,255,255', '255,135,135', '140,233,154', '116,192,252'];
 
+  // Les lutins : douze modèles sur une même planche (img/lutins.png, fond transparent). Pour chacun :
+  // x, y, largeur, hauteur dans la planche. Si l'image ne se charge pas, le jeu dessine ses propres lutins.
+  const ELVES = [
+    [71, 79, 242, 333], [351, 79, 243, 335], [612, 106, 253, 313], [911, 92, 238, 327],
+    [60, 462, 244, 329], [350, 463, 252, 319], [629, 470, 234, 313], [913, 478, 218, 309],
+    [83, 814, 217, 312], [340, 826, 261, 296], [630, 849, 219, 274], [888, 848, 276, 286],
+  ];
+  const sheet = new Image();
+  sheet.src = 'img/lutins.png';
+
   // Le « Ho ho ho ! » du Père Noël : un enregistrement d'un peu plus de 4 secondes (snd/hohoho.mp3).
   // Si le fichier manque ou ne peut pas être lu, un simple carillon le remplace.
   const voice = new Audio('snd/hohoho.mp3');
@@ -42,15 +52,18 @@
       const FY = h * 0.93; // sol
       const RT = S * 0.05; // rayon d'un jouet
       const HW = S * 0.12, HH = S * 0.2, MY = FY - HH; // hotte : demi-largeur, hauteur, hauteur de l'ouverture
-      const U = S * 0.05; // taille d'un lutin
+      const U = S * 0.05; // unité des lutins dessinés par le jeu (dessin de secours)
+      const EH = S * 0.17; // hauteur d'un lutin de la planche d'images
       const SIDE = w * 0.16; // les deux bords de l'image sont le coin des lutins : on n'y attrape rien
       const SHELF = w * 0.13;
       // trois lutins de chaque côté ; dir : sens du lancer (1 pour ceux de gauche, -1 pour ceux de droite)
+      // chacun reçoit un modèle différent, tiré au sort
+      const models = ELVES.map((_, i) => i);
       const elves = [];
       for (const dir of [1, -1]) {
-        [0.36, 0.58, 0.8].forEach((v, i) => {
+        [0.4, 0.62, 0.84].forEach((v, i) => {
           const off = w * (0.05 + 0.025 * ((i + (dir < 0 ? 1 : 0)) % 2));
-          elves.push({ x: dir > 0 ? off : w - off, y: h * v, dir, hold: -1, wind: 0, swing: 0, ph: i * 2 + (dir < 0 ? 1 : 0) });
+          elves.push({ x: dir > 0 ? off : w - off, y: h * v, dir, model: models.splice(Math.floor(FLP.rand(models.length)), 1)[0], hold: -1, wind: 0, swing: 0, ph: i * 2 + (dir < 0 ? 1 : 0) });
         });
       }
       const sky = [];
@@ -94,7 +107,7 @@
       // Le jouet décrit une cloche et retombe au sol, à côté de la hotte et avant le coin des lutins
       // d'en face : il faut l'attraper au vol.
       function launch(e) {
-        const x0 = e.x + e.dir * U * 0.9, y0 = e.y - U * 1.7;
+        const x0 = e.x + e.dir * EH * 0.4, y0 = e.y - EH * 0.7;
         let tx;
         do tx = e.x + e.dir * FLP.rand(w * 0.17, w * 0.75); while (Math.abs(tx - cx) < HW * 1.4);
         const T = FLP.rand(3.2, 4.4) * Math.max(0.6, 1 - 0.03 * cookies);
@@ -284,8 +297,32 @@
         }
       }
 
-      // lutin de profil, tourné vers le centre de l'image ; (x, y) : ses pieds
+      // Lutin de la planche d'images ; (x, y) : ses pieds. Il se penche en arrière en levant le jouet,
+      // puis bascule vers l'avant pour le lancer.
       function drawElf(ctx, e) {
+        if (!sheet.complete || !sheet.naturalWidth) return drawSpareElf(ctx, e);
+        const [sx, sy, sw, sh] = ELVES[e.model];
+        const dw = (EH * sw) / sh;
+        let lean = 0, lift = 0;
+        if (e.hold >= 0) {
+          lift = 1 - e.wind / WIND;
+          lean = -0.22 * lift;
+        } else if (e.swing > 0) {
+          const k = 1 - e.swing / SWING;
+          lean = -0.22 * (1 - k) * (1 - k) + 0.3 * Math.sin(k * Math.PI);
+        }
+        const hop = party > 0 ? -Math.abs(Math.sin(time * 9 + e.ph)) * EH * 0.12 : 0;
+        ctx.save();
+        ctx.translate(e.x, e.y + hop);
+        ctx.rotate(e.dir * lean);
+        ctx.scale(1, 1 + 0.015 * Math.sin(time * 2 + e.ph));
+        ctx.drawImage(sheet, sx, sy, sw, sh, -dw / 2, -EH, dw, EH);
+        if (e.hold >= 0) emoji(ctx, e.hold, e.dir * dw * 0.45, -EH * (0.5 + 0.3 * lift), RT * 1.5);
+        ctx.restore();
+      }
+
+      // dessin de secours : lutin de profil, tourné vers le centre de l'image
+      function drawSpareElf(ctx, e) {
         const u = U;
         // angle du bras : pendant, armé vers l'arrière, puis fouetté vers l'avant
         let a = 1.1 + 0.1 * Math.sin(time * 2 + e.ph);
