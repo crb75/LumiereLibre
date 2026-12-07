@@ -218,6 +218,8 @@ de la hotte en feu d'artifice, les lutins gagnent un cookie (affiché sous les c
 liste apparaît. Les listes s'allongent (3 jouets, puis 4 après 2 cookies et 5 après 5 cookies) et les lutins
 lancent de plus en plus vite. La partie s'arrête à la dernière canne perdue ; le score est le nombre de cookies.
 
+Le décor est l'atelier des lutins (`img/atelier.jpg`), assombri pour que les jouets et la liste restent bien
+lisibles ; s'il manque, le jeu garde un ciel étoilé.
 La hotte est l'image `img/hotte.png` (fond transparent) ; si elle manque, le jeu la dessine lui-même.
 Les lutins viennent de la planche `img/lutins.png` (douze modèles sur fond transparent, six tirés au sort à
 chaque lancement du jeu) ; si elle manque, le jeu les dessine lui-même.

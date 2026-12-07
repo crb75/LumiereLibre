@@ -40,6 +40,13 @@
     }
   }
 
+  // Le décor : l'atelier des lutins (img/atelier.jpg). L'image est très détaillée et lumineuse : elle est
+  // assombrie (DIM, de 0 à 1) pour que les jouets, les lutins et la liste s'en détachent, et pour que la
+  // caméra distingue mieux les joueurs. Sans l'image, le jeu garde son ciel étoilé.
+  const DIM = 0.55;
+  const bgImg = new Image();
+  bgImg.src = 'img/atelier.jpg';
+
   // La hotte (img/hotte.png, fond transparent). Ce qui sort de la hotte est dessiné entre deux couches de la
   // même image : l'image entière, puis de nouveau sa partie avant. FRONT en donne le contour, en fractions
   // de la largeur et de la hauteur : il suit le haut du rebord de devant. OPEN_X : milieu de l'ouverture.
@@ -104,6 +111,22 @@
       }
       const sky = [];
       for (let i = 0; i < 70; i++) sky.push({ x: FLP.rand(w), y: FLP.rand(h * 0.85), r: FLP.rand(1, 2.4), ph: FLP.rand(FLP.TAU) });
+
+      // Décor mis à l'échelle une fois pour toutes : l'image couvre tout l'écran (elle est rognée si les
+      // formats diffèrent), déjà assombrie.
+      let backdrop = null;
+      function buildBackdrop() {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const g = c.getContext('2d');
+        const k = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
+        const bw = bgImg.naturalWidth * k, bh = bgImg.naturalHeight * k;
+        g.drawImage(bgImg, (w - bw) / 2, (h - bh) / 2, bw, bh);
+        g.fillStyle = `rgba(6,10,26,${DIM})`;
+        g.fillRect(0, 0, w, h);
+        return c;
+      }
 
       const toys = [], P = [], labels = [], bag = [];
       let list = [], cookies = 0, best = 0, lives = LIVES;
@@ -594,21 +617,26 @@
           moveToys(dt, motion);
         },
         draw(ctx) {
-          const bg = ctx.createLinearGradient(0, 0, 0, h);
-          bg.addColorStop(0, '#0a1230');
-          bg.addColorStop(1, '#122a3a');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, w, h);
-          for (const s of sky) {
-            ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.25 * Math.sin(time * 1.2 + s.ph)})`;
-            ctx.fillRect(s.x, s.y, s.r, s.r);
+          if (!backdrop && bgImg.complete && bgImg.naturalWidth) backdrop = buildBackdrop();
+          if (backdrop) ctx.drawImage(backdrop, 0, 0);
+          else {
+            // décor de secours : ciel étoilé et sol enneigé
+            const bg = ctx.createLinearGradient(0, 0, 0, h);
+            bg.addColorStop(0, '#0a1230');
+            bg.addColorStop(1, '#122a3a');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, w, h);
+            for (const s of sky) {
+              ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.25 * Math.sin(time * 1.2 + s.ph)})`;
+              ctx.fillRect(s.x, s.y, s.r, s.r);
+            }
+            ctx.fillStyle = '#3d4f73';
+            ctx.fillRect(0, h * 0.88, w, h * 0.12);
+            ctx.fillStyle = '#566a94';
+            ctx.fillRect(0, h * 0.88, w, S * 0.008);
           }
-          ctx.fillStyle = '#3d4f73';
-          ctx.fillRect(0, h * 0.88, w, h * 0.12);
-          ctx.fillStyle = '#566a94';
-          ctx.fillRect(0, h * 0.88, w, S * 0.008);
 
-          // l'atelier : une étagère par lutin
+          // une étagère par lutin
           for (const e of elves) {
             ctx.fillStyle = '#5a3a1e';
             const x0 = e.dir > 0 ? 0 : w - SHELF;
@@ -625,7 +653,7 @@
           for (const t of toys) {
             const k = t.state === 'in' ? 1 - 0.5 * Math.min(1, t.t) : 1;
             ctx.globalAlpha = t.state === 'land' ? 1 - t.t : 1;
-            ctx.fillStyle = 'rgba(255,255,255,0.13)';
+            ctx.fillStyle = 'rgba(255,255,255,0.28)';
             ctx.beginPath();
             ctx.arc(t.x, t.y, RT * 1.15 * k, 0, FLP.TAU);
             ctx.fill();
