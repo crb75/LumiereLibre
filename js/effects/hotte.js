@@ -183,6 +183,7 @@
       }
 
       function moveToys(dt, m) {
+        let full = false; // la liste vient d'être complétée
         for (let i = toys.length - 1; i >= 0; i--) {
           const t = toys[i];
           t.age += dt;
@@ -198,7 +199,7 @@
               list.find((it) => it.k === t.k).in = true;
               bump = 1;
               puff(cx, MY, '255,224,102', 8);
-              if (party <= 0 && list.every((it) => it.in)) complete();
+              full = party <= 0 && list.every((it) => it.in);
             }
             continue;
           }
@@ -219,6 +220,8 @@
             if (pause > 0) return;
           }
         }
+        // seulement une fois la boucle finie : complete() retire les jouets encore en l'air
+        if (full) complete();
       }
 
       function star(ctx, x, y, r, rot) {
