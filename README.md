@@ -128,7 +128,9 @@ Des taupes sortent de leurs trous pendant 45 secondes : il faut les taper (du pi
 avant qu'elles ne replongent. Une taupe vaut 1 point, une taupe dorée, plus rare et plus furtive, en vaut 3.
 Une fois sur cinq, ce n'est pas une taupe qui sort mais une licorne ou un T-rex : les taper fait perdre
 2 points (le score ne descend pas sous zéro), il faut donc les laisser replonger.
-Leurs images sont dans `img/` (fond transparent) ; si elles manquent, le jeu les dessine lui-même.
+Une taupe tapée reste un instant sonnée, des étoiles autour de la tête, avant de replonger.
+Les images des taupes, de la licorne et du T-rex sont dans `img/` (fond transparent) ; si elles manquent,
+le jeu les dessine lui-même.
 La partie accélère : les animaux restent de moins en moins longtemps et sortent jusqu'à trois à la fois.
 Une taupe ne peut être tapée qu'une fois complètement sortie, et il faut arriver sur elle : une main ou un
 pied resté posé sur le trou ne marque pas.

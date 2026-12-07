@@ -5,12 +5,16 @@
   const FLP = window.FLP;
   const ROUND = 45, PAUSE = 8;
   const RISE = 0.2, GRACE = 0.6; // durée de sortie, puis délai avant qu'une taupe puisse être tapée
+  const DAZED = 0.45; // une taupe tapée reste un instant sonnée avant de replonger
   const GOLD_CHANCE = 0.12, GOLD_POINTS = 3;
   const INTRUDER_CHANCE = 0.2, PENALTY = 2; // une sortie sur cinq est une licorne ou un T-rex
-  // Images de la licorne et du T-rex (fond détouré). cx : colonne de l'image placée au centre du trou ;
+  // Images de la taupe (qui sort, puis sonnée, des étoiles autour de la tête), de la licorne et du T-rex
+  // (fond détouré). cx : colonne de l'image placée au centre du trou ;
   // ground : ligne de l'image posée au niveau du trou (ce qui est dessous reste dans le trou) ;
   // unit : nombre de pixels de l'image pour un rayon de trou.
   const SPRITES = {
+    taupe: { src: 'img/taupe.png', cx: 171, ground: 271, unit: 203 },
+    tapee: { src: 'img/taupe-tapee.png', cx: 160, ground: 242, unit: 203 },
     licorne: { src: 'img/licorne.webp', cx: 200, ground: 335, unit: 176 },
     trex: { src: 'img/t-rex.webp', cx: 280, ground: 290, unit: 149 },
   };
@@ -73,8 +77,8 @@
         labels.push({ x: o.x, y: hy - R * 0.6, text: bad ? `−${PENALTY}` : `+${pts}`, life: 1, gold: m.gold, bad });
       }
 
-      // Dessins de secours, utilisés seulement si les images de img/ ne se chargent pas.
-      // Outils de dessin communs à la licorne et au T-rex. Les coordonnées sont en rayons de trou,
+      // Dessins de secours de la licorne et du T-rex, utilisés seulement si les images de img/ ne se
+      // chargent pas. Outils de dessin communs à la licorne et au T-rex. Les coordonnées sont en rayons de trou,
       // à partir du centre de la tête (x, cy) ; les deux animaux sont vus de trois quarts face,
       // tournés vers la droite : on voit les deux yeux et les deux naseaux, ceux du fond plus petits.
       function pen(ctx, x, cy) {
@@ -380,6 +384,20 @@
           ctx.restore();
           return;
         }
+        const sp = SPRITES[hit ? 'tapee' : 'taupe'];
+        if (sp.img && sp.img.complete && sp.img.naturalWidth) {
+          const k = R / sp.unit, rise = (1 - m.up) * sp.ground * k;
+          if (m.gold) {
+            // taupe dorée : halo, et pelage viré à l'or là où le navigateur sait filtrer
+            ctx.shadowColor = '#ffe066';
+            ctx.shadowBlur = S * 0.03;
+            if ('filter' in ctx) ctx.filter = 'sepia(1) saturate(3.5) brightness(1.3)';
+          }
+          ctx.drawImage(sp.img, x - sp.cx * k, y - sp.ground * k + rise, sp.img.naturalWidth * k, sp.img.naturalHeight * k);
+          ctx.restore();
+          return;
+        }
+        // image absente : dessin de secours
         const fur = hit ? '#fff3bf' : m.gold ? '#f5b921' : '#8d5a3b';
         const dark = m.gold ? '#b97a00' : '#5f3a22';
         if (m.gold && !hit) {
@@ -481,8 +499,8 @@
             m.age += dt;
             if (m.state === 'hit') {
               m.t += dt;
-              m.up = Math.max(0, m.up - dt * 4);
-              if (m.t > 0.35) hide(o);
+              if (m.t > DAZED) m.up = Math.max(0, m.up - dt * 4);
+              if (m.t > DAZED + 0.3) hide(o);
               continue;
             }
             if (m.age > m.stay) {
