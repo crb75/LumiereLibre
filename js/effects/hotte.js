@@ -9,53 +9,103 @@
   const EMOJI = 'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   const SPARKS = ['255,224,102', '255,255,255', '255,135,135', '140,233,154', '116,192,252'];
 
-  // « Ho ho ho ! » synthétique : trois notes graves qui descendent, filtrées pour sonner comme un « o »,
-  // chacune précédée d'un petit souffle pour le « h ».
+  // « Ho ! Ho ! Hooo ! » chanté, sans fichier audio. Chaque « ho » est une voix de synthèse :
+  //  - deux dents de scie légèrement désaccordées (le timbre des cordes vocales), avec un vibrato ;
+  //  - trois filtres « formants » qui en font une voyelle : un « o » ouvert qui se referme vers « ou » ;
+  //  - un souffle passé dans les mêmes filtres juste avant, pour le « h ».
+  // Les trois notes descendent un accord majeur (sol, mi, do), la dernière est tenue, et des grelots
+  // de traîneau tintent par-dessus.
   function hoHoHo() {
     if (!FLP.settings.sound) return;
     try {
       const snd = FLP.sound;
       const ac = snd.ctx || (snd.ctx = new (window.AudioContext || window.webkitAudioContext)());
       if (ac.state === 'suspended') ac.resume();
-      const out = ac.createGain();
-      out.gain.value = 2.2;
+      const out = ac.createDynamicsCompressor(); // évite la saturation quand voix et grelots se superposent
       out.connect(ac.destination);
-      const hiss = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.08), ac.sampleRate);
+      const T0 = ac.currentTime + 0.1;
+      const hiss = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.15), ac.sampleRate);
       const d = hiss.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      [[0, 155], [0.36, 135], [0.72, 112]].forEach(([at, f], i) => {
-        const t = ac.currentTime + 0.08 + at, dur = i === 2 ? 0.55 : 0.28;
-        const osc = ac.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(f * 1.12, t);
-        osc.frequency.exponentialRampToValueAtTime(f * 0.84, t + dur);
+
+      // [instant, fréquence, durée]
+      [[0, 196, 0.34], [0.42, 164.8, 0.34], [0.84, 130.8, 0.85]].forEach(([at, f, dur]) => {
+        const t = T0 + at, end = t + dur;
+        const voice = ac.createGain(); // entrée commune des formants
         const env = ac.createGain();
-        env.gain.setValueAtTime(0.0001, t);
-        env.gain.exponentialRampToValueAtTime(1, t + 0.04);
-        env.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        for (const [ff, q, g] of [[430, 6, 1], [800, 8, 0.6]]) {
+        env.gain.setValueAtTime(0.0001, t - 0.09);
+        env.gain.linearRampToValueAtTime(0.5, t - 0.02); // le souffle du « h »
+        env.gain.linearRampToValueAtTime(1, t + 0.05); // l'attaque de la voyelle
+        env.gain.setValueAtTime(1, t + dur * 0.55);
+        env.gain.exponentialRampToValueAtTime(0.001, end);
+        env.connect(out);
+        // formants : [départ, arrivée, largeur (Q), niveau]
+        for (const [f0, f1, q, g] of [[560, 400, 4, 1], [920, 760, 6, 0.75], [2600, 2400, 7, 0.3]]) {
           const bp = ac.createBiquadFilter();
           bp.type = 'bandpass';
-          bp.frequency.value = ff;
           bp.Q.value = q;
+          bp.frequency.setValueAtTime(f0, t);
+          bp.frequency.linearRampToValueAtTime(f1, end);
           const lvl = ac.createGain();
           lvl.gain.value = g;
-          osc.connect(bp).connect(lvl).connect(env);
+          voice.connect(bp).connect(lvl).connect(env);
         }
-        env.connect(out);
-        osc.start(t);
-        osc.stop(t + dur + 0.05);
-        const src = ac.createBufferSource();
-        src.buffer = hiss;
-        const bp = ac.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = 900;
-        const lvl = ac.createGain();
-        lvl.gain.setValueAtTime(0.05, t - 0.05);
-        lvl.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
-        src.connect(bp).connect(lvl).connect(out);
-        src.start(t - 0.05);
+        // un peu de son direct, adouci, pour le coffre
+        const body = ac.createBiquadFilter();
+        body.type = 'lowpass';
+        body.frequency.value = 500;
+        const bodyLvl = ac.createGain();
+        bodyLvl.gain.value = 0.3;
+        voice.connect(body).connect(bodyLvl).connect(env);
+
+        const lfo = ac.createOscillator(); // vibrato, qui s'installe sur la note tenue
+        lfo.frequency.value = 5.5;
+        const depth = ac.createGain();
+        depth.gain.setValueAtTime(0, t);
+        depth.gain.linearRampToValueAtTime(f * 0.018, t + Math.min(dur, 0.4));
+        lfo.connect(depth);
+        lfo.start(t);
+        lfo.stop(end + 0.05);
+        const src = ac.createGain();
+        src.gain.value = 0.55;
+        src.connect(voice);
+        for (const cents of [-7, 7]) {
+          const osc = ac.createOscillator();
+          osc.type = 'sawtooth';
+          osc.detune.value = cents;
+          // chaque « ho » attaque un peu haut puis se pose sur sa note, comme un éclat de rire
+          osc.frequency.setValueAtTime(f * 1.09, t);
+          osc.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+          osc.frequency.setValueAtTime(f, t + dur * 0.7);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.94, end);
+          depth.connect(osc.frequency);
+          osc.connect(src);
+          osc.start(t);
+          osc.stop(end + 0.05);
+        }
+        const h = ac.createBufferSource();
+        h.buffer = hiss;
+        const hLvl = ac.createGain();
+        hLvl.gain.setValueAtTime(0.9, t - 0.09);
+        hLvl.gain.linearRampToValueAtTime(0.0001, t + 0.05);
+        h.connect(hLvl).connect(voice);
+        h.start(t - 0.09);
       });
+
+      // grelots : à chaque secousse, quelques partiels aigus très brefs, jamais tout à fait les mêmes
+      for (let i = 0; i < 10; i++) {
+        const t = T0 + i * 0.21 + (i % 2 ? 0.03 : 0);
+        for (const f of [2637, 3520, 4435, 5588]) {
+          const osc = ac.createOscillator();
+          osc.frequency.value = f * (1 + (Math.random() - 0.5) * 0.03);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(i % 2 ? 0.02 : 0.035, t);
+          g.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
+          osc.connect(g).connect(out);
+          osc.start(t);
+          osc.stop(t + 0.16);
+        }
+      }
     } catch (e) { /* audio indisponible */ }
   }
 
@@ -170,7 +220,6 @@
         for (let i = toys.length - 1; i >= 0; i--) if (toys[i].state !== 'in') toys.splice(i, 1);
         labels.push({ x: cx, y: MY - S * 0.12, text: '+1', cookie: true, life: 1.6, color: '#ffe066' });
         hoHoHo();
-        FLP.sound.play(1568, 0.5, 'sine', 0.08, 1);
       }
 
       function gameOver() {
