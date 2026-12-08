@@ -5,7 +5,7 @@
 // À plusieurs, on joue en équipe : la traversée n'est validée que lorsque tout le monde est arrivé.
 (function () {
   const FLP = window.FLP;
-  const LIVES = 3, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
+  const LIVES = 5, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
   const TILES = 8; // nombre de dalles dans le petit côté de l'image
   const GREEN = 0, WARN = 1, RED = 2;
 
@@ -49,9 +49,15 @@
       // dalles à peu près carrées, TILES dans la hauteur de l'image : 14 colonnes sur 8 rangées en 16:9
       const cols = Math.max(TILES, Math.round(w / (S / TILES))), rows = Math.max(3, Math.round(h / (w / cols)));
       const cw = w / cols, ch = h / rows, n = cols - 2;
-      // Une dalle qui change de couleur est vue par la caméra comme un mouvement : on ignore donc
-      // ce qui s'y passe pendant un instant (le temps que la détection retombe).
-      const GRACE = 0.3 + FLP.settings.persist;
+      // Avec la reconnaissance de pose, pas de rémanence : une dalle devient dangereuse après un court
+      // temps de réaction (REACT) et redevient verte dès que la ligne la quitte.
+      // Sans elle, une dalle qui change de couleur est vue par la caméra comme un mouvement : on ignore
+      // alors ce qui s'y passe pendant le délai GRACE (le temps que la détection retombe), et la dalle
+      // que la ligne quitte reste rouge pendant ce même délai, pour qu'on ne puisse pas franchir la
+      // ligne en marchant juste derrière elle.
+      const REACT = 0.15, GRACE = 0.3 + FLP.settings.persist;
+      let pose = false; // la reconnaissance de pose commande-t-elle le jeu ? (mis à jour à chaque image)
+      const grace = () => (pose ? REACT : GRACE), hold = () => (pose ? 0 : GRACE);
       const state = [], since = [], release = [];
       for (let i = 0; i < cols * rows; i++) {
         state.push(GREEN);
@@ -64,9 +70,9 @@
 
       const startCol = () => (dir > 0 ? 0 : cols - 1), goalCol = () => (dir > 0 ? cols - 1 : 0);
       // Durée d'un pas de la ligne : 0,6 s au premier niveau, un peu moins à chaque niveau, jamais sous 0,4 s.
-      // Un motif dont les dalles se rallument aussitôt éteintes (`blink`) doit rester plus lent : une dalle
-      // rouge ne s'éteint qu'après le délai GRACE, et à un rythme plus serré elle ne s'éteindrait jamais.
-      const stepDur = () => Math.max(pat.blink ? GRACE + 0.1 : 0.4, 0.6 - 0.027 * (level - 1));
+      // Un motif dont les dalles se rallument aussitôt éteintes (`blink`) doit rester plus lent quand les
+      // dalles tardent à s'éteindre (voir hold) : à un rythme plus serré elles ne s'éteindraient jamais.
+      const stepDur = () => Math.max(0.4, pat.blink ? hold() + 0.1 : 0, 0.6 - 0.027 * (level - 1));
 
       function setCells() {
         const p = phase === 'run' && k >= 0 ? pat : null;
@@ -77,10 +83,10 @@
             const v = p && c > 0 && c < cols - 1 ? p.at(f, r, k, n, rows) : GREEN;
             const i = c * rows + r;
             if (state[i] === v) release[i] = 0;
-            else if (p && state[i] === RED) {
-              // Une dalle rouge ne s'éteint qu'après ce délai. Sinon, comme la dalle voisine qui
-              // s'allume n'est pas encore dangereuse, on pourrait franchir la ligne sans sauter.
-              if (!release[i]) release[i] = time + GRACE;
+            else if (p && state[i] === RED && hold() > 0) {
+              // Sans la reconnaissance de pose, une dalle rouge ne s'éteint qu'après ce délai. Sinon, comme la
+              // dalle voisine qui s'allume n'est pas encore dangereuse, on pourrait franchir la ligne sans sauter.
+              if (!release[i]) release[i] = time + hold();
             } else {
               state[i] = v;
               since[i] = time;
@@ -144,7 +150,7 @@
       // et ceux qui sont encore ailleurs qu'à l'arrivée (`others` : les coéquipiers pas encore arrivés).
       function scan(motion) {
         const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0, others: 0 };
-        if (time - globalChange < GRACE) return out;
+        if (time - globalChange < grace()) return out;
         const feet = motion.computeFeet();
         const g = motion.grid, gw = motion.gw, gh = motion.gh;
         const gc = goalCol(), sc = startCol();
@@ -159,11 +165,11 @@
             const i = c * rows + r;
             // Pied encore en chemin, posé ou en l'air. Sans la reconnaissance de pose, une dalle qui
             // change de couleur passe pour un mouvement : on ne compte alors que le cœur des dalles stables.
-            if (c !== gc && (motion.limbPose || (time - since[i] > GRACE && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8)))
+            if (c !== gc && (motion.limbPose || (time - since[i] > grace() && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8)))
               out.others++;
             if (!feet[y * gw + x]) continue; // haut du corps, pied en l'air : ignoré
             // on ne compte que le cœur des dalles : un changement de couleur déborde un peu sur ses voisines
-            if (state[i] === RED && time - since[i] > GRACE && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8) {
+            if (state[i] === RED && time - since[i] > grace() && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8) {
               out.red++;
               out.rc = c;
               out.rr = r;
@@ -183,6 +189,7 @@
       return {
         update(dt, motion) {
           time += dt;
+          pose = !!motion.limbPose;
           if (inv > 0) inv -= dt;
           if (mark && (mark.t -= dt) <= 0) mark = null;
           if (phase === 'over') {

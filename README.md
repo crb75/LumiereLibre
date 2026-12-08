@@ -282,11 +282,14 @@ une ligne, deux lignes, une ligne épaisse de deux dalles, une diagonale, un che
 une autre qui descend, deux lignes en tenaille, un damier qui clignote, puis une pluie de dalles isolées
 (orange un temps avant de virer au rouge). Au-delà du niveau 10, les motifs sont tirés au sort.
 
-Poser le pied sur du rouge coûte une vie (3 vies), suivie de 2 secondes d'immunité. Comme pour la lave,
-seuls les pieds comptent. Une dalle n'est dangereuse qu'un instant après être devenue rouge : cela laisse
-le temps de réagir, et sans la reconnaissance de pose ce changement de couleur serait pris pour un
-mouvement. Ce délai s'allonge avec le réglage de rémanence. En contrepartie, la dalle que la ligne vient de quitter reste
-rouge pendant ce même délai : on ne peut pas passer en marchant juste derrière la ligne.
+Poser le pied sur du rouge coûte une vie (5 vies), suivie de 2 secondes d'immunité. Comme pour la lave,
+seuls les pieds comptent. Une dalle n'est dangereuse qu'un court instant après être devenue rouge (0,15 s,
+le temps de réagir), et elle redevient verte dès que la ligne la quitte.
+
+Sans la reconnaissance de pose, le changement de couleur d'une dalle serait pris pour un mouvement : la
+dalle n'est alors dangereuse qu'après un délai plus long, qui s'allonge avec le réglage de rémanence, et la
+dalle que la ligne vient de quitter reste rouge pendant ce même délai, pour qu'on ne puisse pas passer en
+marchant juste derrière la ligne.
 
 ## La montre
 
