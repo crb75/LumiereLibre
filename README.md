@@ -199,7 +199,8 @@ Une boule qui touche le sol se casse et coûte une vie ; la partie s'arrête à 
 le panier se remplit, plus le chat est rapide et pressé, et plus les boules tombent vite. Les mouvements
 tout près d'une boule qui tombe sont ignorés.
 
-Le sapin, le chaton (trois poses) et les boules sont des images de `img/`, sur fond transparent ; si elles
+Le sapin, le chaton (trois poses), les boules et les souris avec leur panier (à l'arrêt, vers la gauche,
+vers la droite) sont des images de `img/`, sur fond transparent ; si elles
 manquent, le jeu les dessine lui-même. Le sapin est affiché sans décor, sur fond sombre : l'image projetée
 reste peu lumineuse, ce qui aide la caméra à distinguer les joueurs.
 

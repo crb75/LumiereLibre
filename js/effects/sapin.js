@@ -23,6 +23,14 @@
   // Les boules : une planche de 800 x 203 pixels (voir `s` dans KINDS).
   const ballSheet = load('img/boules.png');
   const SHEET_H = 203;
+  // Les deux souris et leur panier, en une seule image : à l'arrêt, puis en train de le déplacer vers la
+  // gauche ou vers la droite. Dans chaque image : cx, le milieu du panier ; rim, la largeur de son bord ;
+  // bottom, la ligne de son fond (posée au sol).
+  const CARRY = {
+    still: { img: load('img/souris-arret.png'), cx: 311, rim: 302, bottom: 268 },
+    left: { img: load('img/souris-gauche.png'), cx: 293, rim: 277, bottom: 232 },
+    right: { img: load('img/souris-droite.png'), cx: 339, rim: 278, bottom: 233 },
+  };
   // Le sapin, sans décor autour : sur le fond sombre du jeu, l'image projetée reste peu lumineuse et la
   // caméra distingue mieux les joueurs. Dans l'image (1000 x 750) : la cime est en (497, 2) et le feuillage
   // descend jusqu'à la ligne 660, au-dessus du tapis rouge.
@@ -69,7 +77,7 @@
       const lights = [];
       for (let i = 0; i < 26; i++) lights.push(Object.assign(inTree(), { ph: FLP.rand(FLP.TAU), hue: [48, 0, 200, 130][i % 4] }));
       const cat = { x: cx, y: top + TH * 0.5, dir: 1, target: null, goal: null, state: 'rest', t: 1.5, step: 0 };
-      const basket = { x: cx, tx: cx, vx: 0, dir: 1, step: 0, sx: 0, sw: 0, n: 0, bump: 0, trace: FLP.trace() };
+      const basket = { x: cx, tx: cx, vx: 0, dir: 1, moved: -1, step: 0, sx: 0, sw: 0, n: 0, bump: 0, trace: FLP.trace() };
       let selfBlind = true;
       const falling = [], P = [], labels = [];
       let score = 0, best = 0, lives = LIVES, caught = 0, pause = 0, time = 0, hurt = 0;
@@ -179,6 +187,7 @@
         basket.vx = dt > 0 ? (basket.x - x0) / dt : 0;
         if (Math.abs(basket.vx) > S * 0.03) {
           basket.dir = basket.vx > 0 ? 1 : -1;
+          basket.moved = time;
           basket.step += Math.abs(basket.vx) * dt / (MS * 0.5);
         }
         basket.bump = Math.max(0, basket.bump - dt * 5);
@@ -438,6 +447,26 @@
         ctx.fillRect(x - hw * 1.04, y0 - BH * 0.08, hw * 2.08, BH * 0.2);
       }
 
+      // Les souris et leur panier. Elles gardent la pose « en route » un court instant après s'être arrêtées,
+      // pour ne pas changer d'image sans cesse quand le joueur bouge à peine.
+      function drawCarriers(ctx) {
+        if (!ready(CARRY.still.img) || !ready(CARRY.left.img) || !ready(CARRY.right.img)) {
+          drawMouse(ctx, -1);
+          drawBasket(ctx);
+          drawMouse(ctx, 1);
+          return;
+        }
+        const moving = time - basket.moved < 0.18;
+        const sp = moving ? (basket.dir > 0 ? CARRY.right : CARRY.left) : CARRY.still;
+        const k = (BW * 1.05) / sp.rim;
+        const hop = moving ? Math.abs(Math.sin(basket.step * 0.8)) * BH * 0.07 : 0; // elles trottinent
+        ctx.save();
+        ctx.translate(basket.x, FY - hop);
+        ctx.scale(1 + 0.04 * basket.bump, 1 - 0.06 * basket.bump); // le panier s'écrase un peu quand une boule y tombe
+        ctx.drawImage(sp.img, -sp.cx * k, -sp.bottom * k, sp.img.naturalWidth * k, sp.img.naturalHeight * k);
+        ctx.restore();
+      }
+
       return {
         update(dt, motion) {
           time += dt;
@@ -499,9 +528,7 @@
           for (const o of ornaments) if (o.wait <= 0) ball(ctx, o.x, o.y, RB * 0.85 * o.grow, KINDS[o.kind]);
           drawCat(ctx);
           for (const b of falling) ball(ctx, b.x, b.y, RB, KINDS[b.kind]);
-          drawMouse(ctx, -1);
-          drawBasket(ctx);
-          drawMouse(ctx, 1);
+          drawCarriers(ctx);
 
           for (const p of P) {
             ctx.fillStyle = `rgba(${p.rgb},${Math.max(0, p.life)})`;
