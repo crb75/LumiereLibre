@@ -195,7 +195,7 @@ Un chaton se promène dans le sapin de Noël et donne des coups de patte aux bou
 d'une boule à l'autre, puis s'arrête et regarde les joueurs. En bas, deux souris portent un panier : il suit
 le joueur qui bouge dans le bas de l'image (les 40 % inférieurs) et doit se trouver sous la boule quand elle
 arrive. Les boules rouges valent 1 point, les bleues 3, les argentées 5 et les dorées, les plus rares, 10.
-Une boule qui touche le sol se casse et coûte une vie ; la partie s'arrête à la troisième boule cassée. Plus
+Une boule qui touche le sol se casse et coûte une vie ; la partie s'arrête à la cinquième boule cassée. Plus
 le panier se remplit, plus le chat est rapide et pressé, et plus les boules tombent vite. Les mouvements
 tout près d'une boule qui tombe sont ignorés.
 

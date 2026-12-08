@@ -3,7 +3,7 @@
 // Une boule qui touche le sol se casse et coûte une vie. Rouge, bleue, argentée, dorée : 1, 3, 5 ou 10 points.
 (function () {
   const FLP = window.FLP;
-  const LIVES = 3, PAUSE = 8;
+  const LIVES = 5, PAUSE = 8;
   const ZONE = 0.6; // seuls les mouvements dans le bas de l'image (au-delà de cette hauteur) guident le panier
   const ORNAMENTS = 14, REGROW = 3; // boules accrochées, et délai avant qu'une boule tombée soit remplacée
   // w : fréquence relative de chaque couleur
@@ -256,7 +256,8 @@
         const u = CS;
         ctx.save();
         if (cat.state === 'rest') {
-          const fh = u * 3.2, fw = (fh * catFront.naturalWidth) / catFront.naturalHeight;
+          const fh = u * 2.1, // même échelle que le chaton qui court
+            fw = (fh * catFront.naturalWidth) / catFront.naturalHeight;
           ctx.translate(cat.x, cat.y + fh * 0.38);
           ctx.scale(1, 1 + 0.015 * Math.sin(time * 2.2)); // il respire
           ctx.drawImage(catFront, -fw / 2, -fh, fw, fh);
