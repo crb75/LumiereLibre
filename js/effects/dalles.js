@@ -28,7 +28,7 @@
     },
     { name: 'Croisement', period: (n) => n + 1, at: (f, r, k, n, rows) => (f === k || r === k % rows ? RED : GREEN) },
     { name: 'Tenaille', period: (n) => n + 1, at: (f, r, k, n) => (f === k || f === n - 1 - k ? RED : GREEN) },
-    { name: 'Damier', period: (n) => n + 3, at: (f, r, k) => (f <= k && f >= k - 2 && (f + r + k) % 2 === 0 ? RED : GREEN) },
+    { name: 'Damier', blink: true, period: (n) => n + 3, at: (f, r, k) => (f <= k && f >= k - 2 && (f + r + k) % 2 === 0 ? RED : GREEN) },
     {
       // des dalles isolées s'allument en plus de la ligne : orange un pas avant de devenir rouges
       name: 'Pluie', period: (n) => n + 1,
@@ -63,7 +63,10 @@
       let left = false, inv = 0, pause = 0, time = 0, quiet = 0, globalChange = 0, mark = null, waiting = false;
 
       const startCol = () => (dir > 0 ? 0 : cols - 1), goalCol = () => (dir > 0 ? cols - 1 : 0);
-      const stepDur = () => Math.max(GRACE + 0.1, 0.9 - 0.04 * (level - 1));
+      // Durée d'un pas de la ligne : 0,6 s au premier niveau, un peu moins à chaque niveau, jamais sous 0,4 s.
+      // Un motif dont les dalles se rallument aussitôt éteintes (`blink`) doit rester plus lent : une dalle
+      // rouge ne s'éteint qu'après le délai GRACE, et à un rythme plus serré elle ne s'éteindrait jamais.
+      const stepDur = () => Math.max(pat.blink ? GRACE + 0.1 : 0.4, 0.6 - 0.027 * (level - 1));
 
       function setCells() {
         const p = phase === 'run' && k >= 0 ? pat : null;
