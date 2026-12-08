@@ -58,7 +58,7 @@
       const BASKET_VMAX = S * 2.2;
       const SIGMA2 = (S * 0.25) ** 2; // portée dans laquelle le panier « s'accroche » à son joueur
       const IGNORE2 = (RB * 2.6) ** 2; // la caméra voit tomber les boules projetées : on ignore ce qui les entoure
-      const CS = S * 0.05; // taille du chat
+      const CS = S * 0.065; // taille du chat
 
       // point au hasard dans le feuillage (v : 0 au sommet, 1 à la base)
       function inTree() {
