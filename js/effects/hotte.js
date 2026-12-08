@@ -91,7 +91,7 @@
     create(w, h) {
       const S = Math.min(w, h);
       const cx = w / 2;
-      const FY = h * 0.93; // sol
+      const FY = h * 0.985; // sol : le bas de l'image, là où la hotte est posée et où les jouets finissent leur chute
       const RT = S * 0.05; // rayon d'un jouet
       const SW = S * 0.3, SH = SW * SACK_RATIO; // taille de l'image de la hotte
       const HW = S * 0.12, HH = SH * 0.85, MY = FY - HH; // hotte : demi-largeur de l'ouverture, hauteur de l'ouverture au-dessus du sol
