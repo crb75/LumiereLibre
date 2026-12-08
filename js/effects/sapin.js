@@ -1,19 +1,33 @@
 // Le chat et le sapin : un chat se promène dans le sapin de Noël et fait tomber des boules.
 // En bas, deux souris portent un panier qui suit le joueur : il faut rattraper les boules.
-// Une boule qui touche le sol se casse et coûte une vie. Les couleurs valent 1, 3, 5 ou 10 points.
+// Une boule qui touche le sol se casse et coûte une vie. Rouge, bleue, argentée, dorée : 1, 3, 5 ou 10 points.
 (function () {
   const FLP = window.FLP;
   const LIVES = 3, PAUSE = 8;
   const ZONE = 0.6; // seuls les mouvements dans le bas de l'image (au-delà de cette hauteur) guident le panier
   const ORNAMENTS = 14, REGROW = 3; // boules accrochées, et délai avant qu'une boule tombée soit remplacée
   // w : fréquence relative de chaque couleur
+  // s : la boule dans la planche d'images : [bord gauche, largeur, x du centre, y du centre, rayon]
   const KINDS = [
-    { pts: 1, w: 50, color: '#ff6b6b', rgb: '255,107,107' },
-    { pts: 3, w: 28, color: '#4dabf7', rgb: '77,171,247' },
-    { pts: 5, w: 15, color: '#da77f2', rgb: '218,119,242' },
-    { pts: 10, w: 7, color: '#ffd43b', rgb: '255,212,59' },
+    { pts: 1, w: 50, color: '#ff6b6b', rgb: '255,107,107', s: [1, 152, 76.5, 117, 76] },
+    { pts: 3, w: 28, color: '#4dabf7', rgb: '77,171,247', s: [484, 156, 561.5, 119, 78] },
+    { pts: 5, w: 15, color: '#dee2e6', rgb: '222,226,230', s: [645, 155, 722, 117, 77.5] },
+    { pts: 10, w: 7, color: '#ffd43b', rgb: '255,212,59', s: [156, 150, 230.5, 113, 75] },
   ];
   const TOTAL_W = KINDS.reduce((s, k) => s + k.w, 0);
+  // Images (fond transparent) ; si l'une manque, le jeu dessine lui-même ce qu'elle représente.
+  const load = (src) => Object.assign(new Image(), { src });
+  const ready = (img) => img.complete && img.naturalWidth > 0;
+  // Le chaton : en plein bond vers la droite, vers la gauche, et à l'arrêt, de face.
+  const catRight = load('img/chaton-gd.png'), catLeft = load('img/chaton-dg.png'), catFront = load('img/chaton-face.png');
+  // Les boules : une planche de 800 x 203 pixels (voir `s` dans KINDS).
+  const ballSheet = load('img/boules.png');
+  const SHEET_H = 203;
+  // Le sapin, sans décor autour : sur le fond sombre du jeu, l'image projetée reste peu lumineuse et la
+  // caméra distingue mieux les joueurs. Dans l'image (1000 x 750) : la cime est en (497, 2) et le feuillage
+  // descend jusqu'à la ligne 660, au-dessus du tapis rouge.
+  const treeImg = load('img/sapin.png');
+  const TREE = { w: 1000, h: 750, x: 497, y: 2, leaves: 658 };
 
   FLP.register({
     id: 'sapin',
@@ -25,10 +39,10 @@
     create(w, h) {
       const S = Math.min(w, h);
       const cx = w / 2;
-      const top = h * 0.08, TH = h * 0.7; // sommet et hauteur du feuillage
-      const HB = Math.min(w * 0.48, TH * 1.1); // demi-largeur du sapin à sa base
+      const top = h * 0.08, TH = Math.min(h * 0.711, w * 0.645); // sommet et hauteur du feuillage
+      const HB = TH * 0.68; // demi-largeur du sapin à sa base
       const FY = h * 0.94; // sol : là où les boules se cassent
-      const RB = S * 0.028; // rayon d'une boule
+      const RB = S * 0.032; // rayon d'une boule
       const BW = S * 0.16, BH = S * 0.085; // panier
       const RY = FY - BH; // hauteur du bord du panier
       const MS = S * 0.036; // taille d'une souris
@@ -171,6 +185,11 @@
       }
 
       function ball(ctx, x, y, r, k) {
+        if (ready(ballSheet)) {
+          const [x0, sw, sx, sy, sr] = k.s, q = r / sr;
+          ctx.drawImage(ballSheet, x0, 0, sw, SHEET_H, x - (sx - x0) * q, y - sy * q, sw * q, SHEET_H * q);
+          return;
+        }
         ctx.fillStyle = '#ced4da';
         ctx.fillRect(x - r * 0.22, y - r * 1.28, r * 0.44, r * 0.4);
         ctx.fillStyle = k.color;
@@ -184,32 +203,38 @@
       }
 
       function drawTree(ctx) {
-        ctx.fillStyle = '#5a3a1e';
-        ctx.fillRect(cx - HB * 0.07, top + TH - 2, HB * 0.14, FY - top - TH);
-        ctx.fillStyle = '#c92a2a';
-        ctx.beginPath();
-        ctx.moveTo(cx - HB * 0.17, FY - S * 0.07);
-        ctx.lineTo(cx + HB * 0.17, FY - S * 0.07);
-        ctx.lineTo(cx + HB * 0.13, FY);
-        ctx.lineTo(cx - HB * 0.13, FY);
-        ctx.fill();
-        // quatre étages qui se chevauchent, les plus bas plus sombres
-        for (let i = 3; i >= 0; i--) {
-          const y0 = top + TH * 0.2 * i, y1 = top + TH * (0.4 + 0.2 * i), hw = HB * (0.4 + 0.2 * i);
-          ctx.fillStyle = ['#2f9e44', '#2b8a3e', '#237032', '#1c5c29'][i];
+        if (ready(treeImg)) {
+          const k = TH / TREE.leaves;
+          ctx.drawImage(treeImg, cx - TREE.x * k, top - TREE.y * k, TREE.w * k, TREE.h * k);
+        } else {
+          // dessin de secours : tronc, pot, feuillage et guirlande
+          ctx.fillStyle = '#5a3a1e';
+          ctx.fillRect(cx - HB * 0.07, top + TH - 2, HB * 0.14, FY - top - TH);
+          ctx.fillStyle = '#c92a2a';
           ctx.beginPath();
-          ctx.moveTo(cx, y0);
-          ctx.lineTo(cx + hw, y1);
-          ctx.quadraticCurveTo(cx, y1 + TH * 0.035, cx - hw, y1);
-          ctx.closePath();
+          ctx.moveTo(cx - HB * 0.17, FY - S * 0.07);
+          ctx.lineTo(cx + HB * 0.17, FY - S * 0.07);
+          ctx.lineTo(cx + HB * 0.13, FY);
+          ctx.lineTo(cx - HB * 0.13, FY);
           ctx.fill();
-        }
-        // guirlande lumineuse : scintillement lent, pour ne pas être pris pour un mouvement
-        for (const l of lights) {
-          ctx.fillStyle = `hsla(${l.hue},100%,75%,${0.45 + 0.35 * Math.sin(time * 1.2 + l.ph)})`;
-          ctx.beginPath();
-          ctx.arc(l.x, l.y, S * 0.006, 0, FLP.TAU);
-          ctx.fill();
+          // quatre étages qui se chevauchent, les plus bas plus sombres
+          for (let i = 3; i >= 0; i--) {
+            const y0 = top + TH * 0.2 * i, y1 = top + TH * (0.4 + 0.2 * i), hw = HB * (0.4 + 0.2 * i);
+            ctx.fillStyle = ['#2f9e44', '#2b8a3e', '#237032', '#1c5c29'][i];
+            ctx.beginPath();
+            ctx.moveTo(cx, y0);
+            ctx.lineTo(cx + hw, y1);
+            ctx.quadraticCurveTo(cx, y1 + TH * 0.035, cx - hw, y1);
+            ctx.closePath();
+            ctx.fill();
+          }
+          // guirlande lumineuse : scintillement lent, pour ne pas être pris pour un mouvement
+          for (const l of lights) {
+            ctx.fillStyle = `hsla(${l.hue},100%,75%,${0.45 + 0.35 * Math.sin(time * 1.2 + l.ph)})`;
+            ctx.beginPath();
+            ctx.arc(l.x, l.y, S * 0.006, 0, FLP.TAU);
+            ctx.fill();
+          }
         }
         // étoile
         ctx.fillStyle = '#ffe066';
@@ -224,7 +249,42 @@
         ctx.shadowBlur = 0;
       }
 
+      // Le chaton : à l'arrêt, de face ; en route vers une boule, en plein bond dans le sens de sa course
+      // (il galope : il bondit, se cabre et s'étire) ; pour le coup de patte, il plonge vers la boule.
       function drawCat(ctx) {
+        if (!ready(catRight) || !ready(catLeft) || !ready(catFront)) return drawSpareCat(ctx);
+        const u = CS;
+        ctx.save();
+        if (cat.state === 'rest') {
+          const fh = u * 3.2, fw = (fh * catFront.naturalWidth) / catFront.naturalHeight;
+          ctx.translate(cat.x, cat.y + fh * 0.38);
+          ctx.scale(1, 1 + 0.015 * Math.sin(time * 2.2)); // il respire
+          ctx.drawImage(catFront, -fw / 2, -fh, fw, fh);
+          ctx.restore();
+          return;
+        }
+        const img = cat.dir > 0 ? catRight : catLeft;
+        const cw = u * 3.6, chh = (cw * img.naturalHeight) / img.naturalWidth;
+        let rot, dy, sx = 1;
+        if (cat.state === 'walk') {
+          rot = Math.sin(cat.step) * 0.13;
+          dy = -Math.abs(Math.sin(cat.step * 0.5)) * u * 0.3;
+          sx = 1 + 0.06 * Math.cos(cat.step);
+        } else {
+          const k = Math.sin((1 - cat.t / 0.35) * Math.PI);
+          rot = 0.3 * k;
+          dy = u * 0.15 * k;
+        }
+        ctx.translate(cat.x, cat.y + dy);
+        ctx.scale(sx, 1);
+        ctx.rotate(cat.dir * rot);
+        // décalé vers l'arrière : la patte avant arrive au-dessus de la boule visée
+        ctx.drawImage(img, cat.dir > 0 ? -cw * 0.72 : -cw * 0.28, -chh * 0.55, cw, chh);
+        ctx.restore();
+      }
+
+      // dessin de secours
+      function drawSpareCat(ctx) {
         const u = CS, walking = cat.state === 'walk', swipe = cat.state === 'swipe';
         ctx.save();
         ctx.translate(cat.x, cat.y + (walking ? Math.abs(Math.sin(cat.step)) * -u * 0.08 : 0));

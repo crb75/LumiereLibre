@@ -191,12 +191,17 @@ atteint le haut du puits.
 
 ## Le chat et le sapin
 
-Un chat se promène dans le sapin de Noël et donne des coups de patte aux boules, qui tombent. En bas, deux
-souris portent un panier : il suit le joueur qui bouge dans le bas de l'image (les 40 % inférieurs) et doit
-se trouver sous la boule quand elle arrive. Les boules rouges valent 1 point, les bleues 3, les violettes 5
-et les dorées, les plus rares, 10. Une boule qui touche le sol se casse et coûte une vie ; la partie
-s'arrête à la troisième boule cassée. Plus le panier se remplit, plus le chat est rapide et pressé, et plus
-les boules tombent vite. Les mouvements tout près d'une boule qui tombe sont ignorés.
+Un chaton se promène dans le sapin de Noël et donne des coups de patte aux boules, qui tombent. Il court
+d'une boule à l'autre, puis s'arrête et regarde les joueurs. En bas, deux souris portent un panier : il suit
+le joueur qui bouge dans le bas de l'image (les 40 % inférieurs) et doit se trouver sous la boule quand elle
+arrive. Les boules rouges valent 1 point, les bleues 3, les argentées 5 et les dorées, les plus rares, 10.
+Une boule qui touche le sol se casse et coûte une vie ; la partie s'arrête à la troisième boule cassée. Plus
+le panier se remplit, plus le chat est rapide et pressé, et plus les boules tombent vite. Les mouvements
+tout près d'une boule qui tombe sont ignorés.
+
+Le sapin, le chaton (trois poses) et les boules sont des images de `img/`, sur fond transparent ; si elles
+manquent, le jeu les dessine lui-même. Le sapin est affiché sans décor, sur fond sombre : l'image projetée
+reste peu lumineuse, ce qui aide la caméra à distinguer les joueurs.
 
 ## La hotte du Père Noël
 
