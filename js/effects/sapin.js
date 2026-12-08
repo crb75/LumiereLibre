@@ -51,7 +51,7 @@
       const HB = TH * 0.68; // demi-largeur du sapin à sa base
       const FY = h * 0.94; // sol : là où les boules se cassent
       const RB = S * 0.032; // rayon d'une boule
-      const BW = S * 0.16, BH = S * 0.085; // panier
+      const BW = S * 0.192, BH = S * 0.102; // panier
       const RY = FY - BH; // hauteur du bord du panier
       const MS = S * 0.036; // taille d'une souris
       const BMIN = BW / 2 + MS * 3, BMAX = w - BMIN;
