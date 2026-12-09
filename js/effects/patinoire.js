@@ -16,7 +16,7 @@
   //    devant quelqu'un, même si les dessins se recouvrent.
   const TYPES = {
     patineur: { w: 34, hw: 0.6, hh: 1.3, foot: 1.5, rx: 0.65, ry: 0.3 },
-    pingouin: { w: 22, hw: 0.8, hh: 0.3, foot: 0.15, rx: 0.85, ry: 0.3 }, // couché : c'est tout son corps
+    pingouin: { w: 22, hw: 1.05, hh: 0.4, foot: 0.2, rx: 1.1, ry: 0.4 }, // couché : c'est tout son corps
     hockeyeur: { w: 18, hw: 0.7, hh: 1.3, foot: 1.5, rx: 0.85, ry: 0.3 }, // avec sa crosse
     artistique: { w: 14, hw: 0.6, hh: 1.3, foot: 1.5, rx: 0.8, ry: 0.3, max: 2 }, // bras écartés
     surfaceuse: { w: 12, hw: 3.4, hh: 1.9, foot: 1.6, rx: 3.4, ry: 0.9, max: 1 },
@@ -385,10 +385,10 @@
       function penguin(ctx, e) {
         const x = e.x, y = e.y;
         if (ready(PENGUIN)) {
-          shadow(ctx, x, y + u * 0.3, u * 0.8);
+          shadow(ctx, x, y + u * 0.4, u * 1.05);
           // l'image comprend la gerbe de glace, derrière lui : le corps reste centré sur sa position
-          // un manchot d'un petit mètre de long, gerbe de glace non comprise
-          ctx.drawImage(whole(PENGUIN, u * 2.2), Math.round(x - u * 0.86), Math.round(y - u * 0.33));
+          // l'image comprend la gerbe de glace, derrière lui : le corps reste centré sur sa position
+          ctx.drawImage(whole(PENGUIN, u * 2.86), Math.round(x - u * 1.12), Math.round(y - u * 0.43));
           return;
         }
         shadow(ctx, x, y + u * 0.5, u * 1.1);
