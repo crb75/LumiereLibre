@@ -214,12 +214,47 @@
         ctx.fill();
       }
 
+      // Réduire une grande image à chaque dessin coûte cher : chaque morceau d'image est réduit une seule
+      // fois à sa taille d'affichage, puis recopié tel quel.
+      const sizedCache = new Map();
+      function sized(img, sx, sy, sw, sh, dw, dh) {
+        const key = `${img.src}|${sx}|${sy}|${Math.round(dw)}`;
+        let c = sizedCache.get(key);
+        if (!c) {
+          c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(dw));
+          c.height = Math.max(1, Math.round(dh));
+          c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+          sizedCache.set(key, c);
+        }
+        return c;
+      }
+      const whole = (img, dw) => sized(img, 0, 0, img.naturalWidth, img.naturalHeight, dw, (dw * img.naturalHeight) / img.naturalWidth);
+
+      // La glace : une bande de deux images côte à côte, la seconde retournée pour se raccorder sans couture,
+      // préparée une fois à la taille de l'écran (1080 lignes au plus) avec son voile clair. Ce voile
+      // l'adoucit : moins elle est contrastée, moins la caméra prend son défilement pour un mouvement.
+      let strip = null;
+      function buildStrip() {
+        const sh = Math.min(Math.round(h), 1080), tw = Math.round((sh * ICE.naturalWidth) / ICE.naturalHeight);
+        const c = document.createElement('canvas');
+        c.width = tw * 2;
+        c.height = sh;
+        const g = c.getContext('2d');
+        g.drawImage(ICE, 0, 0, tw, sh);
+        g.save();
+        g.translate(tw * 2, 0);
+        g.scale(-1, 1);
+        g.drawImage(ICE, 0, 0, tw, sh);
+        g.restore();
+        g.fillStyle = 'rgba(197,228,247,0.3)';
+        g.fillRect(0, 0, tw * 2, sh);
+        return c;
+      }
+
       // Dessine une pose d'une planche : (x, feet) est le point du sol à l'aplomb du personnage, k l'échelle.
       function pose(ctx, img, f, x, feet, k) {
-        ctx.save();
-        ctx.translate(x, feet);
-        ctx.drawImage(img, f[0], f[1], f[2], f[3], -f[4] * k, -f[3] * k, f[2] * k, f[3] * k);
-        ctx.restore();
+        ctx.drawImage(sized(img, f[0], f[1], f[2], f[3], f[2] * k, f[3] * k), Math.round(x - f[4] * k), Math.round(feet - f[3] * k));
       }
       const skaterFrame = (step) => SKATER.f[SKATER.cycle[Math.floor(step / 2.4) % SKATER.cycle.length]];
 
@@ -336,8 +371,7 @@
         shadow(ctx, x, y + u * 0.5, u * 1.1);
         if (ready(PENGUIN)) {
           // l'image comprend la gerbe de glace, derrière lui : le corps reste centré sur sa position
-          const pw = u * 3.3;
-          ctx.drawImage(PENGUIN, x - u * 1.3, y - u * 0.5, pw, (pw * PENGUIN.naturalHeight) / PENGUIN.naturalWidth);
+          ctx.drawImage(whole(PENGUIN, u * 3.3), Math.round(x - u * 1.3), Math.round(y - u * 0.5));
           return;
         }
         // gerbe de glace derrière lui
@@ -385,11 +419,11 @@
         shadow(ctx, x, y + hh * 1.1, hw * 1.05);
         if (ready(ZAMBONI)) {
           // l'image regarde vers la droite : elle est retournée, la surfaceuse roule vers la gauche
-          const zw = hw * 2.1, zh = (zw * ZAMBONI.naturalHeight) / ZAMBONI.naturalWidth;
+          const z = whole(ZAMBONI, hw * 2.1);
           ctx.save();
-          ctx.translate(x, y + hh * 1.15);
+          ctx.translate(Math.round(x), Math.round(y + hh * 1.15));
           ctx.scale(-1, 1);
-          ctx.drawImage(ZAMBONI, -zw / 2, -zh, zw, zh);
+          ctx.drawImage(z, -Math.round(z.width / 2), -z.height);
           ctx.restore();
           return;
         }
@@ -431,8 +465,8 @@
           ctx.lineTo(e.x - e.vx * 0.06, e.y - e.vy * 0.06);
           ctx.stroke();
           if (ready(PUCK)) {
-            const pw = u * 0.8, ph = (pw * PUCK.naturalHeight) / PUCK.naturalWidth;
-            ctx.drawImage(PUCK, e.x - pw / 2, e.y - ph / 2, pw, ph);
+            const c = whole(PUCK, u * 0.8);
+            ctx.drawImage(c, Math.round(e.x - c.width / 2), Math.round(e.y - c.height / 2));
             return;
           }
           ctx.fillStyle = '#212529';
@@ -505,19 +539,13 @@
         },
         draw(ctx) {
           if (ready(ICE)) {
-            // La glace défile : l'image est répétée, une fois sur deux retournée, pour se raccorder sans
-            // couture. Un voile clair l'adoucit : moins elle est contrastée, moins la caméra la prend pour
-            // un mouvement.
-            const tw = (h * ICE.naturalWidth) / ICE.naturalHeight;
-            for (let i = Math.floor(scroll / tw); i * tw - scroll < w; i++) {
-              ctx.save();
-              ctx.translate(i * tw - scroll + (i % 2 ? tw : 0), 0);
-              if (i % 2) ctx.scale(-1, 1);
-              ctx.drawImage(ICE, 0, 0, tw + 1, h);
-              ctx.restore();
+            if (!strip) strip = buildStrip();
+            // la bande défile, suivie d'elle-même quand elle ne couvre plus tout l'écran
+            const period = (strip.width * h) / strip.height, off = Math.round(scroll % period);
+            for (let x = -off; x < w; x += period) {
+              if (strip.height === Math.round(h)) ctx.drawImage(strip, x, 0);
+              else ctx.drawImage(strip, x, 0, period, h);
             }
-            ctx.fillStyle = 'rgba(197,228,247,0.3)';
-            ctx.fillRect(0, 0, w, h);
           } else {
             // dessin de secours : glace unie, traces de patins et lignes de la piste
             ctx.fillStyle = '#c5e4f7';
