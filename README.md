@@ -252,7 +252,7 @@ deux fois et demie celle du départ) et les obstacles se rapprochent. Au premier
 la durée est affichée avec le record, et l'on repart de zéro au bout de 5 secondes. Les mouvements vus sur
 les obstacles eux-mêmes sont ignorés, pour que le patineur ne soit pas attiré par ce qui est projeté.
 
-La glace, le T-rex du joueur (dix poses), le patineur (trois poses), le hockeyeur (dix poses, de la glisse à la frappe), la patineuse (quatre
+La glace, le T-rex du joueur (dix poses), le patineur (douze poses), le hockeyeur (dix poses, de la glisse à la frappe), la patineuse (quatre
 poses, pour sa pirouette), le pingouin, la surfaceuse et le palet sont des images de `img/` ; si elles
 manquent, le jeu les dessine lui-même. La glace est légèrement voilée : moins elle est contrastée, moins la
 caméra risque de prendre son défilement pour un mouvement.

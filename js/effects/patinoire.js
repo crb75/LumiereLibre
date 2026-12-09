@@ -6,14 +6,15 @@
   const FLP = window.FLP;
   const DOWN = 5; // secondes au tapis après un choc, avant de repartir
   const KMAX = 2.5, K_TIME = 50; // la vitesse double en K_TIME secondes, jusqu'à KMAX fois celle du départ
-  // w : fréquence relative ; hw, hh : demi-dimensions de la zone de choc, en unités u
+  // w : fréquence relative ; hw, hh : demi-dimensions de la zone de choc, en unités u.
+  // Les tailles respectent les proportions réelles : un patineur debout (1,80 m avec ses patins) fait 3,1 u.
   const TYPES = {
     patineur: { w: 34, hw: 0.6, hh: 1.3 },
-    pingouin: { w: 22, hw: 1.0, hh: 0.45 },
+    pingouin: { w: 22, hw: 0.8, hh: 0.3 },
     hockeyeur: { w: 18, hw: 0.7, hh: 1.3 },
     artistique: { w: 14, hw: 0.6, hh: 1.3, max: 2 },
-    surfaceuse: { w: 12, hw: 2.5, hh: 1.3, max: 1 },
-    palet: { w: 0, hw: 0.3, hh: 0.2 },
+    surfaceuse: { w: 12, hw: 3.4, hh: 1.9, max: 1 },
+    palet: { w: 0, hw: 0.22, hh: 0.15 },
   };
   // Images (fond transparent) ; si l'une manque, le jeu dessine lui-même ce qu'elle représente.
   const load = (src) => Object.assign(new Image(), { src });
@@ -22,11 +23,15 @@
   // Planches de poses. Chaque pose : [x, y, largeur, hauteur, axe], l'axe étant la colonne (comptée depuis
   // le bord gauche de la pose) à placer à l'aplomb du personnage. `ref` : hauteur d'un personnage debout
   // dans la planche, pour que toutes les poses soient dessinées à la même échelle.
-  // Patineur, tourné vers la gauche : grande foulée, jambes réunies, poussée.
+  // Patineur, de profil, qui va vers la gauche : douze poses qui décomposent sa foulée (la jambe de poussée
+  // revient sous lui, puis repart en arrière). Il patine penché en avant.
   const SKATER = {
-    img: load('img/patineur.png'), ref: 422,
-    f: [[18, 11, 267, 422, 149.5], [384, 10, 115, 420, 58.6], [648, 10, 240, 423, 49.4]],
-    cycle: [0, 1, 2, 1],
+    img: load('img/patineur.png'), ref: 239,
+    f: [
+      [74, 10, 201, 240, 69.4], [351, 10, 175, 238, 63.8], [622, 10, 138, 238, 64.6], [893, 10, 134, 238, 65.0],
+      [1164, 10, 129, 239, 64.9], [1435, 10, 125, 238, 63.1], [80, 281, 126, 237, 63.1], [344, 282, 132, 238, 64.2],
+      [605, 282, 161, 239, 65.0], [865, 283, 185, 238, 66.9], [1123, 283, 213, 238, 68.0], [1384, 284, 226, 237, 69.3],
+    ],
   };
   // Le patineur du joueur : un T-rex en costume de licorne, tourné vers la droite. Dix poses qui
   // décomposent sa foulée.
@@ -100,6 +105,7 @@
         const e = { type, x: w + T.hw * u + u, y: FLP.rand(YMIN, YMAX), age: 0, hw: T.hw * u, hh: T.hh * u, ph: FLP.rand(FLP.TAU), color: COATS[Math.floor(FLP.rand(COATS.length))] };
         if (type === 'patineur') Object.assign(e, { f: FLP.rand(1, 1.35), y0: e.y });
         else if (type === 'hockeyeur') Object.assign(e, { shots: [0, 1, 1, 2][Math.floor(FLP.rand(4))], next: FLP.rand(0.6, 1.8), wind: 0, follow: 0 });
+        else if (type === 'surfaceuse') e.y = FLP.clamp(e.y, YMIN + u * 0.4, YMAX - u * 0.7); // elle est haute : qu'elle reste sur la glace
         else if (type === 'artistique') Object.assign(e, { bx: e.x + S * 0.12, dir: -1, spin: false });
         E.push(e);
       }
@@ -256,7 +262,7 @@
       function pose(ctx, img, f, x, feet, k) {
         ctx.drawImage(sized(img, f[0], f[1], f[2], f[3], f[2] * k, f[3] * k), Math.round(x - f[4] * k), Math.round(feet - f[3] * k));
       }
-      const skaterFrame = (step) => SKATER.f[SKATER.cycle[Math.floor(step / 2.4) % SKATER.cycle.length]];
+      const skaterFrame = (step) => SKATER.f[Math.floor(step) % SKATER.f.length];
 
       // Dessin de secours. Personnage de profil, tourné vers +x, centré en (0,0) : tête vers -1,5 u, patins vers +1,5 u.
       function person(ctx, x, y, o) {
@@ -368,12 +374,14 @@
 
       function penguin(ctx, e) {
         const x = e.x, y = e.y;
-        shadow(ctx, x, y + u * 0.5, u * 1.1);
         if (ready(PENGUIN)) {
+          shadow(ctx, x, y + u * 0.3, u * 0.8);
           // l'image comprend la gerbe de glace, derrière lui : le corps reste centré sur sa position
-          ctx.drawImage(whole(PENGUIN, u * 3.3), Math.round(x - u * 1.3), Math.round(y - u * 0.5));
+          // un manchot d'un petit mètre de long, gerbe de glace non comprise
+          ctx.drawImage(whole(PENGUIN, u * 2.2), Math.round(x - u * 0.86), Math.round(y - u * 0.33));
           return;
         }
+        shadow(ctx, x, y + u * 0.5, u * 1.1);
         // gerbe de glace derrière lui
         ctx.fillStyle = 'rgba(255,255,255,0.8)';
         for (let i = 0; i < 4; i++) {
@@ -463,7 +471,7 @@
           ctx.lineTo(e.x - e.vx * 0.06, e.y - e.vy * 0.06);
           ctx.stroke();
           if (ready(PUCK)) {
-            const c = whole(PUCK, u * 0.8);
+            const c = whole(PUCK, u * 0.45); // quatre fois plus gros qu'un vrai palet, qui serait invisible
             ctx.drawImage(c, Math.round(e.x - c.width / 2), Math.round(e.y - c.height / 2));
             return;
           }
@@ -476,7 +484,7 @@
         const step = e.age * 7 + e.ph, feet = e.y + u * 1.5;
         if (e.type === 'patineur' && ready(SKATER.img)) {
           shadow(ctx, e.x, feet, u * 0.9);
-          return pose(ctx, SKATER.img, skaterFrame(step), e.x, feet, (u * 3.1) / SKATER.ref);
+          return pose(ctx, SKATER.img, skaterFrame(step), e.x, feet, (u * 2.9) / SKATER.ref); // penché : un peu moins haut que debout
         }
         if (e.type === 'hockeyeur' && ready(HOCKEY.img)) {
           // il patine, arme sa crosse et frappe pendant l'élan, puis accompagne son tir
@@ -484,11 +492,11 @@
           if (e.wind > 0) i = 3 + Math.min(4, Math.floor((1 - e.wind / WIND) * 5));
           else if (e.follow > 0) i = e.follow > FOLLOW / 2 ? 8 : 9;
           shadow(ctx, e.x, feet, u * 0.9);
-          return pose(ctx, HOCKEY.img, HOCKEY.f[i], e.x, feet, (u * 3.1) / HOCKEY.ref);
+          return pose(ctx, HOCKEY.img, HOCKEY.f[i], e.x, feet, (u * 2.8) / HOCKEY.ref); // il patine fléchi
         }
         if (e.type === 'artistique' && DANCER.every((d) => ready(d.img))) {
           // en pirouette, elle tourne sur elle-même ; sinon elle est de profil, dans le sens de sa course
-          const d = DANCER[e.spin ? Math.floor(e.age * 10) % 4 : e.dir < 0 ? 1 : 3], k = (u * 3.3) / DANCER_REF;
+          const d = DANCER[e.spin ? Math.floor(e.age * 10) % 4 : e.dir < 0 ? 1 : 3], k = (u * 2.9) / DANCER_REF;
           shadow(ctx, e.x, feet, u * 0.9);
           return pose(ctx, d.img, [0, 0, d.img.naturalWidth, d.img.naturalHeight, d.ax], e.x, feet, k);
         }
