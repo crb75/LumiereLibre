@@ -6,16 +6,26 @@
   const FLP = window.FLP;
   const DOWN = 5; // secondes au tapis après un choc, avant de repartir
   const KMAX = 2.5, K_TIME = 50; // la vitesse double en K_TIME secondes, jusqu'à KMAX fois celle du départ
-  // w : fréquence relative ; hw, hh : demi-dimensions de la zone de choc, en unités u.
   // Les tailles respectent les proportions réelles : un patineur debout (1,80 m avec ses patins) fait 3,1 u.
+  // Pour chaque type, en unités u :
+  //  - w : fréquence relative ;
+  //  - hw, hh : demi-dimensions du dessin, autour de sa position (ce que la caméra voit bouger) ;
+  //  - foot, rx, ry : son emprise au sol, là où se jouent les chocs. C'est une ellipse centrée sous lui, à
+  //    la hauteur de ses patins (`foot` sous sa position), large de son envergure (rx) et peu profonde (ry).
+  //    Deux personnages se heurtent quand leurs emprises se touchent : on peut donc passer derrière ou
+  //    devant quelqu'un, même si les dessins se recouvrent.
   const TYPES = {
-    patineur: { w: 34, hw: 0.6, hh: 1.3 },
-    pingouin: { w: 22, hw: 0.8, hh: 0.3 },
-    hockeyeur: { w: 18, hw: 0.7, hh: 1.3 },
-    artistique: { w: 14, hw: 0.6, hh: 1.3, max: 2 },
-    surfaceuse: { w: 12, hw: 3.4, hh: 1.9, max: 1 },
-    palet: { w: 0, hw: 0.22, hh: 0.15 },
+    patineur: { w: 34, hw: 0.6, hh: 1.3, foot: 1.5, rx: 0.65, ry: 0.3 },
+    pingouin: { w: 22, hw: 0.8, hh: 0.3, foot: 0.15, rx: 0.85, ry: 0.3 }, // couché : c'est tout son corps
+    hockeyeur: { w: 18, hw: 0.7, hh: 1.3, foot: 1.5, rx: 0.85, ry: 0.3 }, // avec sa crosse
+    artistique: { w: 14, hw: 0.6, hh: 1.3, foot: 1.5, rx: 0.8, ry: 0.3, max: 2 }, // bras écartés
+    surfaceuse: { w: 12, hw: 3.4, hh: 1.9, foot: 1.6, rx: 3.4, ry: 0.9, max: 1 },
+    palet: { w: 0, hw: 0.22, hh: 0.15, foot: 0, rx: 0.25, ry: 0.15 },
   };
+  const PLAYER = { foot: 1.5, rx: 0.9, ry: 0.35 }; // emprise au sol du joueur : ses patins, pas sa tête ni sa queue
+  const COATS = ['#1c7ed6', '#2f9e44', '#e8590c', '#9c36b5', '#0c8599', '#e03131'];
+  const SKIN = '#ffd8a8', INK = '#0b2540';
+
   // Images (fond transparent) ; si l'une manque, le jeu dessine lui-même ce qu'elle représente.
   const load = (src) => Object.assign(new Image(), { src });
   const ready = (img) => img.complete && img.naturalWidth > 0;
@@ -63,8 +73,6 @@
   const PENGUIN = load('img/pingouin.png'), ZAMBONI = load('img/surfaceuse.png'), PUCK = load('img/palet.png');
   const WIND = 0.45, FOLLOW = 0.35; // le hockeyeur arme son tir, puis accompagne son geste
 
-  const COATS = ['#1c7ed6', '#2f9e44', '#e8590c', '#9c36b5', '#0c8599', '#e03131'];
-  const SKIN = '#ffd8a8', INK = '#0b2540';
 
   FLP.register({
     id: 'patinoire',
@@ -81,7 +89,7 @@
       const YMIN = B + u * 1.6, YMAX = h - B - u * 1.6;
       const PLAYER_VMAX = S * 1.8;
       const SIGMA2 = (S * 0.22) ** 2; // portée dans laquelle le patineur « s'accroche » à son joueur
-      const PHW = 0.45 * u, PHH = 1.1 * u; // zone de choc du joueur, un peu plus petite que le dessin
+      const size = (T) => ({ hw: T.hw * u, hh: T.hh * u, foot: T.foot * u, rx: T.rx * u, ry: T.ry * u });
 
       const player = { x: w * 0.25, y: h / 2, tx: w * 0.25, ty: h / 2, vx: 0, vy: 0, step: 0, sx: 0, sy: 0, sw: 0, n: 0, trace: FLP.trace() };
       let selfBlind = true;
@@ -102,7 +110,7 @@
 
       function spawn() {
         const type = pickType(), T = TYPES[type];
-        const e = { type, x: w + T.hw * u + u, y: FLP.rand(YMIN, YMAX), age: 0, hw: T.hw * u, hh: T.hh * u, ph: FLP.rand(FLP.TAU), color: COATS[Math.floor(FLP.rand(COATS.length))] };
+        const e = { type, x: w + T.hw * u + u, y: FLP.rand(YMIN, YMAX), age: 0, ...size(T), ph: FLP.rand(FLP.TAU), color: COATS[Math.floor(FLP.rand(COATS.length))] };
         if (type === 'patineur') Object.assign(e, { f: FLP.rand(1, 1.35), y0: e.y });
         else if (type === 'hockeyeur') Object.assign(e, { shots: [0, 1, 1, 2][Math.floor(FLP.rand(4))], next: FLP.rand(0.6, 1.8), wind: 0, follow: 0 });
         else if (type === 'surfaceuse') e.y = FLP.clamp(e.y, YMIN + u * 0.4, YMAX - u * 0.7); // elle est haute : qu'elle reste sur la glace
@@ -142,9 +150,11 @@
               // l'élan est visible un instant avant le tir : on peut encore s'écarter
               e.wind -= dt;
               if (e.wind <= 0) {
-                const dx = player.x - e.x, dy = player.y - e.y, d = Math.hypot(dx, dy) || 1;
+                // le palet part de la crosse, sur la glace, et vise les patins du joueur
+                const py = e.y + u * 1.4;
+                const dx = player.x - (e.x - u), dy = player.y + PLAYER.foot * u - py, d = Math.hypot(dx, dy) || 1;
                 const T = TYPES.palet, sp = v * 2;
-                E.push({ type: 'palet', x: e.x - u, y: e.y + u * 1.1, vx: (dx / d) * sp, vy: (dy / d) * sp, age: 0, hw: T.hw * u, hh: T.hh * u });
+                E.push({ type: 'palet', x: e.x - u, y: py, vx: (dx / d) * sp, vy: (dy / d) * sp, age: 0, ...size(T) });
                 FLP.sound.play(900, 0.06, 'square', 0.1, 0.5);
                 e.follow = FOLLOW;
               }
@@ -541,7 +551,12 @@
             spawnIn = Math.max(0.5, 1.5 - t * 0.012) * FLP.rand(0.7, 1.3);
           }
           for (const e of E)
-            if (Math.abs(e.x - player.x) < e.hw + PHW && Math.abs(e.y - player.y) < e.hh + PHH) return crash(e);
+          {
+            // choc : les emprises au sol se touchent (deux ellipses, comparées comme une seule de rayons cumulés)
+            const dx = (e.x - player.x) / (e.rx + PLAYER.rx * u);
+            const dy = (e.y + e.foot - player.y - PLAYER.foot * u) / (e.ry + PLAYER.ry * u);
+            if (dx * dx + dy * dy < 1) return crash(e);
+          }
         },
         draw(ctx) {
           if (ready(ICE)) {
@@ -586,7 +601,8 @@
           }
 
           // personnages du fond vers l'avant
-          const list = E.slice().sort((p, q) => p.y + p.hh - (q.y + q.hh));
+          // du fond vers l'avant : celui dont les patins sont le plus bas à l'écran est devant
+          const list = E.slice().sort((p, q) => p.y + p.foot - (q.y + q.foot));
           let drawn = false;
           const drawPlayer = () => {
             drawn = true;
@@ -595,11 +611,11 @@
               ctx.strokeStyle = '#fab005';
               ctx.lineWidth = u * 0.14;
               ctx.beginPath();
-              ctx.ellipse(p.x, p.y + u * 1.5, u * 1.15, u * 0.36, 0, 0, FLP.TAU);
+              ctx.ellipse(p.x, p.y + u * 1.5, u * 1.6, u * 0.5, 0, 0, FLP.TAU);
               ctx.stroke();
             }
             if (ready(TREX.img)) {
-              const k = (u * 3.1) / TREX.ref;
+              const k = (u * 4.35) / TREX.ref; // nettement plus grand que les patineurs
               if (fallen) {
                 // au tapis : couché sur le dos
                 ctx.save();
@@ -608,13 +624,13 @@
                 pose(ctx, TREX.img, TREX.f[0], 0, u * 1.5, k);
                 ctx.restore();
               } else {
-                shadow(ctx, p.x, p.y + u * 1.5, u * 0.9);
+                shadow(ctx, p.x, p.y + u * 1.5, u * 1.25);
                 pose(ctx, TREX.img, TREX.f[Math.floor(p.step / 1.3) % TREX.f.length], p.x, p.y + u * 1.5, k);
               }
             } else person(ctx, p.x, p.y, { dir: 1, step: p.step, coat: '#e03131', pants: '#1c3d5a', hat: '#fab005', pompom: true, scarf: '#fab005', fallen });
           };
           for (const e of list) {
-            if (!drawn && e.y + e.hh > player.y + u * 1.5) drawPlayer();
+            if (!drawn && e.y + e.foot > player.y + PLAYER.foot * u) drawPlayer();
             drawEntity(ctx, e);
           }
           if (!drawn) drawPlayer();

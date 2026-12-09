@@ -247,6 +247,10 @@ tirée au hasard :
 - les **hockeyeurs**, qui lèvent parfois leur crosse puis tirent un palet rapide vers le joueur ;
 - les **patineuses artistiques**, qui avancent en grandes boucles sur toute la hauteur de la piste.
 
+Les chocs se jouent au sol : chaque personnage occupe sur la glace une zone ovale autour de ses patins,
+large comme son envergure, et il y a choc quand deux zones se touchent. On peut donc passer juste derrière
+ou juste devant quelqu'un, même si les images se recouvrent à l'écran.
+
 Le score est la durée tenue sans choc. La vitesse augmente régulièrement (elle double en 50 secondes, jusqu'à
 deux fois et demie celle du départ) et les obstacles se rapprochent. Au premier choc, le patineur tombe,
 la durée est affichée avec le record, et l'on repart de zéro au bout de 5 secondes. Les mouvements vus sur
