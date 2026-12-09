@@ -410,21 +410,19 @@
 
       function resurfacer(ctx, e) {
         const x = e.x, y = e.y, hw = e.hw, hh = e.hh;
-        // glace fraîchement refaite derrière elle
-        const g = ctx.createLinearGradient(x + hw, 0, x + hw + u * 9, 0);
+        // Glace fraîchement refaite derrière elle. Avec l'image, elle roule vers la droite, dans le même sens
+        // que le joueur mais moins vite que la glace ne défile : elle recule à l'écran, et sa trace est à
+        // gauche. Le dessin de secours, lui, est tourné vers la gauche : sa trace est à droite.
+        const img = ready(ZAMBONI), side = img ? -1 : 1, x0 = x + side * hw * 0.6;
+        const g = ctx.createLinearGradient(x + side * hw, 0, x + side * (hw + u * 9), 0);
         g.addColorStop(0, 'rgba(255,255,255,0.5)');
         g.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = g;
-        ctx.fillRect(x + hw * 0.6, y + hh * 0.55, u * 9, hh * 0.6);
+        ctx.fillRect(Math.min(x0, x0 + side * u * 9), y + hh * 0.55, u * 9, hh * 0.6);
         shadow(ctx, x, y + hh * 1.1, hw * 1.05);
-        if (ready(ZAMBONI)) {
-          // l'image regarde vers la droite : elle est retournée, la surfaceuse roule vers la gauche
+        if (img) {
           const z = whole(ZAMBONI, hw * 2.1);
-          ctx.save();
-          ctx.translate(Math.round(x), Math.round(y + hh * 1.15));
-          ctx.scale(-1, 1);
-          ctx.drawImage(z, -Math.round(z.width / 2), -z.height);
-          ctx.restore();
+          ctx.drawImage(z, Math.round(x - z.width / 2), Math.round(y + hh * 1.15 - z.height));
           return;
         }
         ctx.fillStyle = '#1971c2';
