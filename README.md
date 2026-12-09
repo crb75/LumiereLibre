@@ -237,8 +237,8 @@ tombe pour un mouvement : baissez alors la sensibilité.
 
 ## Patinoire
 
-La glace défile sans fin vers la gauche. Un patineur à bonnet jaune, entouré d'un cercle jaune, suit le
-joueur partout sur l'image : c'est lui qu'il faut garder à l'abri. Tout arrive par la droite, à une hauteur
+La glace défile sans fin vers la gauche. Un T-rex en costume de licorne, chaussé de patins et entouré d'un
+cercle jaune, suit le joueur partout sur l'image : c'est lui qu'il faut garder à l'abri. Tout arrive par la droite, à une hauteur
 tirée au hasard :
 
 - les **patineurs**, qui filent à peu près droit ;
@@ -251,6 +251,11 @@ Le score est la durée tenue sans choc. La vitesse augmente régulièrement (ell
 deux fois et demie celle du départ) et les obstacles se rapprochent. Au premier choc, le patineur tombe,
 la durée est affichée avec le record, et l'on repart de zéro au bout de 5 secondes. Les mouvements vus sur
 les obstacles eux-mêmes sont ignorés, pour que le patineur ne soit pas attiré par ce qui est projeté.
+
+La glace, le T-rex du joueur (dix poses), le patineur (trois poses), le hockeyeur (dix poses, de la glisse à la frappe), la patineuse (quatre
+poses, pour sa pirouette), le pingouin, la surfaceuse et le palet sont des images de `img/` ; si elles
+manquent, le jeu les dessine lui-même. La glace est légèrement voilée : moins elle est contrastée, moins la
+caméra risque de prendre son défilement pour un mouvement.
 
 ## Le sol est de la lave
 

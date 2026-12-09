@@ -15,6 +15,49 @@
     surfaceuse: { w: 12, hw: 2.5, hh: 1.3, max: 1 },
     palet: { w: 0, hw: 0.3, hh: 0.2 },
   };
+  // Images (fond transparent) ; si l'une manque, le jeu dessine lui-même ce qu'elle représente.
+  const load = (src) => Object.assign(new Image(), { src });
+  const ready = (img) => img.complete && img.naturalWidth > 0;
+  const ICE = load('img/glace.jpg'); // glace sans marquage, qui défile sous les patineurs
+  // Planches de poses. Chaque pose : [x, y, largeur, hauteur, axe], l'axe étant la colonne (comptée depuis
+  // le bord gauche de la pose) à placer à l'aplomb du personnage. `ref` : hauteur d'un personnage debout
+  // dans la planche, pour que toutes les poses soient dessinées à la même échelle.
+  // Patineur, tourné vers la gauche : grande foulée, jambes réunies, poussée.
+  const SKATER = {
+    img: load('img/patineur.png'), ref: 422,
+    f: [[18, 11, 267, 422, 149.5], [384, 10, 115, 420, 58.6], [648, 10, 240, 423, 49.4]],
+    cycle: [0, 1, 2, 1],
+  };
+  // Le patineur du joueur : un T-rex en costume de licorne, tourné vers la droite. Dix poses qui
+  // décomposent sa foulée.
+  const TREX = {
+    img: load('img/trexlicorne.png'), ref: 250,
+    f: [
+      [57, 10, 301, 246, 145.3], [375, 10, 301, 247, 142.9], [692, 8, 302, 241, 146.9], [1009, 6, 297, 244, 142.8],
+      [1323, 5, 292, 251, 140.5], [47, 276, 298, 254, 140.9], [359, 276, 294, 254, 140.7], [662, 277, 297, 253, 146.0],
+      [961, 276, 304, 254, 150.3], [1266, 280, 301, 251, 148.3],
+    ],
+  };
+  // Hockeyeur, tourné vers la gauche : 0 à 2 il patine, 3 à 5 il arme sa crosse, 6 et 7 il frappe,
+  // 8 et 9 il accompagne son tir.
+  const HOCKEY = {
+    img: load('img/hockeyeur.png'), ref: 240,
+    f: [
+      [43, 11, 277, 238, 152.3], [352, 11, 265, 238, 138.2], [723, 9, 143, 239, 67.1], [964, 11, 199, 237, 129.4],
+      [1344, 8, 253, 241, 67.8], [101, 281, 182, 247, 63.1], [389, 288, 150, 239, 64.8], [674, 288, 198, 241, 68.7],
+      [980, 287, 281, 242, 78.4], [1314, 280, 265, 248, 76.6],
+    ],
+  };
+  // Patineuse qui tourne sur elle-même : de face, de profil vers la gauche, de dos, de profil vers la
+  // droite. L'axe est son pied d'appui.
+  const DANCER = [
+    { img: load('img/patineuse1.png'), ax: 152.5 }, { img: load('img/patineuse2.png'), ax: 136.3 },
+    { img: load('img/patineuse3.png'), ax: 152.3 }, { img: load('img/patineuse4.png'), ax: 139.5 },
+  ];
+  const DANCER_REF = 480;
+  const PENGUIN = load('img/pingouin.png'), ZAMBONI = load('img/surfaceuse.png'), PUCK = load('img/palet.png');
+  const WIND = 0.45, FOLLOW = 0.35; // le hockeyeur arme son tir, puis accompagne son geste
+
   const COATS = ['#1c7ed6', '#2f9e44', '#e8590c', '#9c36b5', '#0c8599', '#e03131'];
   const SKIN = '#ffd8a8', INK = '#0b2540';
 
@@ -56,7 +99,7 @@
         const type = pickType(), T = TYPES[type];
         const e = { type, x: w + T.hw * u + u, y: FLP.rand(YMIN, YMAX), age: 0, hw: T.hw * u, hh: T.hh * u, ph: FLP.rand(FLP.TAU), color: COATS[Math.floor(FLP.rand(COATS.length))] };
         if (type === 'patineur') Object.assign(e, { f: FLP.rand(1, 1.35), y0: e.y });
-        else if (type === 'hockeyeur') Object.assign(e, { shots: [0, 1, 1, 2][Math.floor(FLP.rand(4))], next: FLP.rand(0.6, 1.8), wind: 0 });
+        else if (type === 'hockeyeur') Object.assign(e, { shots: [0, 1, 1, 2][Math.floor(FLP.rand(4))], next: FLP.rand(0.6, 1.8), wind: 0, follow: 0 });
         else if (type === 'artistique') Object.assign(e, { bx: e.x + S * 0.12, dir: -1, spin: false });
         E.push(e);
       }
@@ -88,6 +131,7 @@
             e.y += e.vy * dt;
           } else if (e.type === 'hockeyeur') {
             e.x -= v * dt;
+            if (e.follow > 0) e.follow -= dt;
             if (e.wind > 0) {
               // l'élan est visible un instant avant le tir : on peut encore s'écarter
               e.wind -= dt;
@@ -96,13 +140,14 @@
                 const T = TYPES.palet, sp = v * 2;
                 E.push({ type: 'palet', x: e.x - u, y: e.y + u * 1.1, vx: (dx / d) * sp, vy: (dy / d) * sp, age: 0, hw: T.hw * u, hh: T.hh * u });
                 FLP.sound.play(900, 0.06, 'square', 0.1, 0.5);
+                e.follow = FOLLOW;
               }
             } else if (e.shots > 0 && e.x < w * 0.95 && (e.next -= dt) <= 0) {
               e.next = FLP.rand(1.2, 2.2);
               // il ne tire que vers l'avant, sur un joueur nettement devant lui
               if (player.x < e.x - u * 4 && down <= 0) {
                 e.shots--;
-                e.wind = 0.45;
+                e.wind = WIND;
               }
             }
           } else {
@@ -169,7 +214,16 @@
         ctx.fill();
       }
 
-      // Personnage de profil, tourné vers +x, centré en (0,0) : tête vers -1,5 u, patins vers +1,5 u.
+      // Dessine une pose d'une planche : (x, feet) est le point du sol à l'aplomb du personnage, k l'échelle.
+      function pose(ctx, img, f, x, feet, k) {
+        ctx.save();
+        ctx.translate(x, feet);
+        ctx.drawImage(img, f[0], f[1], f[2], f[3], -f[4] * k, -f[3] * k, f[2] * k, f[3] * k);
+        ctx.restore();
+      }
+      const skaterFrame = (step) => SKATER.f[SKATER.cycle[Math.floor(step / 2.4) % SKATER.cycle.length]];
+
+      // Dessin de secours. Personnage de profil, tourné vers +x, centré en (0,0) : tête vers -1,5 u, patins vers +1,5 u.
       function person(ctx, x, y, o) {
         shadow(ctx, x, y + u * 1.5, u * 0.9);
         ctx.save();
@@ -280,6 +334,12 @@
       function penguin(ctx, e) {
         const x = e.x, y = e.y;
         shadow(ctx, x, y + u * 0.5, u * 1.1);
+        if (ready(PENGUIN)) {
+          // l'image comprend la gerbe de glace, derrière lui : le corps reste centré sur sa position
+          const pw = u * 3.3;
+          ctx.drawImage(PENGUIN, x - u * 1.3, y - u * 0.5, pw, (pw * PENGUIN.naturalHeight) / PENGUIN.naturalWidth);
+          return;
+        }
         // gerbe de glace derrière lui
         ctx.fillStyle = 'rgba(255,255,255,0.8)';
         for (let i = 0; i < 4; i++) {
@@ -323,6 +383,16 @@
         ctx.fillStyle = g;
         ctx.fillRect(x + hw * 0.6, y + hh * 0.55, u * 9, hh * 0.6);
         shadow(ctx, x, y + hh * 1.1, hw * 1.05);
+        if (ready(ZAMBONI)) {
+          // l'image regarde vers la droite : elle est retournée, la surfaceuse roule vers la gauche
+          const zw = hw * 2.1, zh = (zw * ZAMBONI.naturalHeight) / ZAMBONI.naturalWidth;
+          ctx.save();
+          ctx.translate(x, y + hh * 1.15);
+          ctx.scale(-1, 1);
+          ctx.drawImage(ZAMBONI, -zw / 2, -zh, zw, zh);
+          ctx.restore();
+          return;
+        }
         ctx.fillStyle = '#1971c2';
         ctx.beginPath();
         ctx.roundRect(x - hw, y - hh * 0.25, hw * 2, hh * 1.1, u * 0.25);
@@ -360,13 +430,36 @@
           ctx.moveTo(e.x, e.y);
           ctx.lineTo(e.x - e.vx * 0.06, e.y - e.vy * 0.06);
           ctx.stroke();
+          if (ready(PUCK)) {
+            const pw = u * 0.8, ph = (pw * PUCK.naturalHeight) / PUCK.naturalWidth;
+            ctx.drawImage(PUCK, e.x - pw / 2, e.y - ph / 2, pw, ph);
+            return;
+          }
           ctx.fillStyle = '#212529';
           ctx.beginPath();
           ctx.ellipse(e.x, e.y, u * 0.34, u * 0.2, 0, 0, FLP.TAU);
           ctx.fill();
           return;
         }
-        const step = e.age * 7 + e.ph;
+        const step = e.age * 7 + e.ph, feet = e.y + u * 1.5;
+        if (e.type === 'patineur' && ready(SKATER.img)) {
+          shadow(ctx, e.x, feet, u * 0.9);
+          return pose(ctx, SKATER.img, skaterFrame(step), e.x, feet, (u * 3.1) / SKATER.ref);
+        }
+        if (e.type === 'hockeyeur' && ready(HOCKEY.img)) {
+          // il patine, arme sa crosse et frappe pendant l'élan, puis accompagne son tir
+          let i = Math.floor(step / 3) % 2;
+          if (e.wind > 0) i = 3 + Math.min(4, Math.floor((1 - e.wind / WIND) * 5));
+          else if (e.follow > 0) i = e.follow > FOLLOW / 2 ? 8 : 9;
+          shadow(ctx, e.x, feet, u * 0.9);
+          return pose(ctx, HOCKEY.img, HOCKEY.f[i], e.x, feet, (u * 3.1) / HOCKEY.ref);
+        }
+        if (e.type === 'artistique' && DANCER.every((d) => ready(d.img))) {
+          // en pirouette, elle tourne sur elle-même ; sinon elle est de profil, dans le sens de sa course
+          const d = DANCER[e.spin ? Math.floor(e.age * 10) % 4 : e.dir < 0 ? 1 : 3], k = (u * 3.3) / DANCER_REF;
+          shadow(ctx, e.x, feet, u * 0.9);
+          return pose(ctx, d.img, [0, 0, d.img.naturalWidth, d.img.naturalHeight, d.ax], e.x, feet, k);
+        }
         if (e.type === 'patineur') person(ctx, e.x, e.y, { dir: -1, step, coat: e.color, pants: '#343a40', hat: '#f8f9fa' });
         else if (e.type === 'hockeyeur')
           person(ctx, e.x, e.y, { dir: -1, step, coat: '#f8f9fa', sleeve: e.color, pants: e.color, hat: e.color, helmet: true, stick: e.wind > 0 ? -2.2 : 0.55 });
@@ -411,22 +504,39 @@
             if (Math.abs(e.x - player.x) < e.hw + PHW && Math.abs(e.y - player.y) < e.hh + PHH) return crash(e);
         },
         draw(ctx) {
-          ctx.fillStyle = '#c5e4f7';
-          ctx.fillRect(0, 0, w, h);
-          // traces de patins et lignes de la piste, peu contrastées pour ne pas tromper la caméra
-          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-          ctx.lineWidth = Math.max(1, S * 0.003);
-          ctx.beginPath();
-          for (const s of scratches) {
-            const x = ((((s.x - scroll) % (w + S * 0.4)) + w + S * 0.4) % (w + S * 0.4)) - S * 0.2;
-            ctx.moveTo(x + Math.cos(s.a0) * s.r, s.y + Math.sin(s.a0) * s.r * 0.4);
-            ctx.ellipse(x, s.y, s.r, s.r * 0.4, 0, s.a0, s.a0 + s.len);
-          }
-          ctx.stroke();
-          const gap = Math.max(w * 0.45, S * 0.6);
-          for (let i = 0, x = -(scroll % (gap * 2)); x < w + gap; x += gap, i++) {
-            ctx.fillStyle = i % 2 ? 'rgba(224,49,49,0.16)' : 'rgba(25,113,194,0.16)';
-            ctx.fillRect(x, B, S * 0.012, h - 2 * B);
+          if (ready(ICE)) {
+            // La glace défile : l'image est répétée, une fois sur deux retournée, pour se raccorder sans
+            // couture. Un voile clair l'adoucit : moins elle est contrastée, moins la caméra la prend pour
+            // un mouvement.
+            const tw = (h * ICE.naturalWidth) / ICE.naturalHeight;
+            for (let i = Math.floor(scroll / tw); i * tw - scroll < w; i++) {
+              ctx.save();
+              ctx.translate(i * tw - scroll + (i % 2 ? tw : 0), 0);
+              if (i % 2) ctx.scale(-1, 1);
+              ctx.drawImage(ICE, 0, 0, tw + 1, h);
+              ctx.restore();
+            }
+            ctx.fillStyle = 'rgba(197,228,247,0.3)';
+            ctx.fillRect(0, 0, w, h);
+          } else {
+            // dessin de secours : glace unie, traces de patins et lignes de la piste
+            ctx.fillStyle = '#c5e4f7';
+            ctx.fillRect(0, 0, w, h);
+            // traces de patins et lignes de la piste, peu contrastées pour ne pas tromper la caméra
+            ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = Math.max(1, S * 0.003);
+            ctx.beginPath();
+            for (const s of scratches) {
+              const x = ((((s.x - scroll) % (w + S * 0.4)) + w + S * 0.4) % (w + S * 0.4)) - S * 0.2;
+              ctx.moveTo(x + Math.cos(s.a0) * s.r, s.y + Math.sin(s.a0) * s.r * 0.4);
+              ctx.ellipse(x, s.y, s.r, s.r * 0.4, 0, s.a0, s.a0 + s.len);
+            }
+            ctx.stroke();
+            const gap = Math.max(w * 0.45, S * 0.6);
+            for (let i = 0, x = -(scroll % (gap * 2)); x < w + gap; x += gap, i++) {
+              ctx.fillStyle = i % 2 ? 'rgba(224,49,49,0.16)' : 'rgba(25,113,194,0.16)';
+              ctx.fillRect(x, B, S * 0.012, h - 2 * B);
+            }
           }
           // balustrades
           for (const y of [0, h - B]) {
@@ -454,7 +564,20 @@
               ctx.ellipse(p.x, p.y + u * 1.5, u * 1.15, u * 0.36, 0, 0, FLP.TAU);
               ctx.stroke();
             }
-            person(ctx, p.x, p.y, { dir: 1, step: p.step, coat: '#e03131', pants: '#1c3d5a', hat: '#fab005', pompom: true, scarf: '#fab005', fallen });
+            if (ready(TREX.img)) {
+              const k = (u * 3.1) / TREX.ref;
+              if (fallen) {
+                // au tapis : couché sur le dos
+                ctx.save();
+                ctx.translate(p.x, p.y + u * 1.1);
+                ctx.rotate(-Math.PI / 2);
+                pose(ctx, TREX.img, TREX.f[0], 0, u * 1.5, k);
+                ctx.restore();
+              } else {
+                shadow(ctx, p.x, p.y + u * 1.5, u * 0.9);
+                pose(ctx, TREX.img, TREX.f[Math.floor(p.step / 1.3) % TREX.f.length], p.x, p.y + u * 1.5, k);
+              }
+            } else person(ctx, p.x, p.y, { dir: 1, step: p.step, coat: '#e03131', pants: '#1c3d5a', hat: '#fab005', pompom: true, scarf: '#fab005', fallen });
           };
           for (const e of list) {
             if (!drawn && e.y + e.hh > player.y + u * 1.5) drawPlayer();
