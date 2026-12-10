@@ -264,12 +264,15 @@ Un gnome garde la main gauche qu'il suit, même si elle passe un instant de l'au
 plus de ballons (11 au lieu de 8). Sans la reconnaissance de pose, chaque joueur a sa dalle « TIR », dans
 le coin de son côté.
 
-Le gnome est vu de dos, comme le joueur face au mur : il tient son arc de la main gauche et lâche la corde
-de la main droite. Il lève l'arc dès qu'une main gauche vise, et le repose quand plus personne ne vise. Les
-flèches partent de la main qui tient l'arc.
+Le gnome est vu de dos, comme le joueur face au mur. Il lève l'arc dès qu'une main gauche vise, se tourne
+du côté où l'on vise (vers le haut à gauche, droit vers le haut, ou vers le haut à droite), lâche la corde
+au tir, et repose l'arc quand plus personne ne vise. Les flèches partent de la main qui tient l'arc ; la
+flèche encochée passe derrière l'arc, on n'en voit que ce qui dépasse.
 
-Les ballons (`img/ballons.png`, sept ballons), le gnome (`img/gnome.png`, sept poses, de l'arc au repos au
-lâcher de la corde) et la flèche (`img/fleche.png`) sont des images sur fond transparent ; le décor est le
+Les ballons (`img/ballons.png`, sept ballons), les gnomes et la flèche (`img/fleche.png`) sont des images
+sur fond transparent. `img/gnomejoueur1.png` (bonnet rouge) est le gnome du jeu à un joueur et celui de
+gauche en duo, `img/gnomejoueur2.png` (bonnet bleu) celui de droite en duo : chaque planche a trois rangées
+de sept poses, une rangée par direction de tir, de l'arc au repos au lâcher de la corde. Le décor est le
 pré de `img/paysage.jpg`, un peu assombri. Si elles manquent, le jeu les dessine lui-même, sous un ciel de nuit.
 
 Ce jeu a besoin de la reconnaissance de pose : c'est elle qui distingue la main gauche de la main droite

@@ -27,15 +27,38 @@
   const sheet = new Image();
   sheet.src = 'img/ballons.png';
 
-  // Le gnome, vu de dos comme le joueur : sept poses côte à côte dans img/gnome.png (fond transparent).
-  // 0 : au repos, l'arc le long du corps ; 1 à 4 : il lève l'arc et bande la corde ; 5 et 6 : il lâche la corde.
-  // Pour chaque pose : première colonne, largeur, et colonne du milieu des bottes. Les bottes reposent sur la
-  // ligne GNOME_FEET, le bonnet culmine GNOME_H plus haut ; HAND : la main qui tient l'arc levé, par rapport
-  // aux bottes, en hauteurs de gnome. Si l'image ne se charge pas, le jeu dessine son propre gnome, de face.
-  const GNOME = [[48, 253, 189], [350, 240, 490.5], [658, 250, 790.5], [968, 227, 1084], [1278, 223, 1380.5], [1563, 243, 1679.5], [1866, 270, 1975.5]];
-  const GNOME_TOP = 70, GNOME_FEET = 677, GNOME_H = 465, HAND = [-0.17, -0.9];
-  const gnomeImg = new Image();
-  gnomeImg.src = 'img/gnome.png';
+  // Les gnomes, vus de dos comme les joueurs : img/gnomejoueur1.png (bonnet rouge : le gnome du jeu à un
+  // joueur, et celui de gauche en duo) et img/gnomejoueur2.png (bonnet bleu : celui de droite en duo).
+  // Chaque planche (fond transparent) a trois rangées de sept poses, selon la direction du tir : vers le haut
+  // à gauche, droit vers le haut, vers le haut à droite. Dans une rangée, 0 : au repos, l'arc le long du
+  // corps ; 1 à 4 : il lève l'arc et bande la corde ; 5 et 6 : il lâche la corde.
+  // Pour chaque pose : [colonne, ligne, largeur, hauteur, colonne du milieu des bottes] ; les bottes reposent
+  // sur le bas de la pose. H : hauteur du gnome au repos, du bonnet aux bottes. hand : pour chaque rangée, la
+  // main qui tient l'arc levé, par rapport aux bottes, en hauteurs de gnome : les flèches partent de là.
+  // Si une image ne se charge pas, le jeu dessine ses propres gnomes, de face.
+  const SHEETS = [
+    {
+      src: 'img/gnomejoueur1.png', H: 186, hand: [[-0.26, -0.92], [-0.215, -0.86], [0.28, -0.97]],
+      rows: [
+        [[449, 24, 106, 188, 508.5], [644, 37, 109, 175, 704.5], [833, 20, 113, 192, 899], [1019, 12, 116, 200, 1085.5], [1207, 15, 120, 197, 1274.5], [1395, 11, 151, 201, 1471.5], [1598, 11, 152, 201, 1671]],
+        [[449, 265, 107, 186, 509], [646, 274, 108, 177, 706.5], [841, 250, 110, 201, 901], [1033, 237, 107, 214, 1091], [1226, 229, 106, 222, 1278.5], [1417, 229, 116, 222, 1473], [1611, 229, 135, 222, 1670.5]],
+        [[448, 500, 109, 191, 509], [655, 503, 111, 188, 704.5], [846, 498, 114, 193, 896.5], [1032, 484, 124, 207, 1086.5], [1217, 483, 128, 208, 1275], [1404, 486, 140, 205, 1470], [1593, 481, 165, 210, 1672.5]],
+      ],
+    },
+    {
+      src: 'img/gnomejoueur2.png', H: 200, hand: [[-0.3, -0.89], [-0.225, -0.82], [0.27, -0.9]],
+      rows: [
+        [[341, 21, 121, 199, 408.5], [571, 36, 123, 183, 639.5], [789, 19, 129, 199, 866], [1004, 12, 135, 206, 1083], [1219, 14, 140, 204, 1300.5], [1435, 10, 171, 208, 1521.5], [1669, 10, 171, 208, 1751.5]],
+        [[343, 264, 120, 200, 410.5], [575, 276, 122, 188, 643.5], [797, 253, 126, 211, 869], [1020, 244, 119, 220, 1086], [1242, 237, 122, 227, 1303], [1466, 237, 131, 227, 1526.5], [1690, 237, 151, 227, 1756]],
+        [[342, 504, 121, 203, 410], [584, 510, 129, 197, 641], [805, 510, 130, 197, 862], [1022, 497, 141, 210, 1082], [1231, 500, 139, 207, 1295.5], [1440, 500, 155, 207, 1514.5], [1660, 496, 185, 211, 1752.5]],
+      ],
+    },
+  ];
+  for (const sh of SHEETS) {
+    sh.img = new Image();
+    sh.img.src = sh.src;
+  }
+  const TURN_IN = 0.35, TURN_OUT = 0.2; // écart à la verticale (radians) pour se tourner de côté, puis pour revenir
   // La flèche (img/fleche.png, fond transparent), pointe en haut : colonne, ligne, largeur, hauteur.
   const ARROW = [243, 55, 237, 2041];
   const arrowImg = new Image();
@@ -64,23 +87,28 @@
       const R = S * 0.055; // rayon d'un ballon
       // Les gnomes. gx : position ; (px, py) : point d'où partent ses flèches ; x0, x1 : la part de l'image
       // (0..1) où se tient son joueur ; aim : angle de visée ; aimId : la main gauche qu'il suit ;
-      // raise : 0, arc au repos, à 1, arc levé ; pad : sa dalle de tir, sans reconnaissance de pose.
+      // raise : 0, arc au repos, à 1, arc levé ; dir : 0, 1, 2, il tire à gauche, droit, à droite ; pad : sa dalle de tir, sans reconnaissance de pose.
       const padS = S * 0.23;
       const gnomes = (duo ? [0.25, 0.75] : [0.5]).map((f, i) => ({
         gx: w * f, px: 0, py: 0, x0: duo ? i * 0.5 : 0, x1: duo ? (i + 1) * 0.5 : 1,
-        aim: -Math.PI / 2, aimId: 0, aimed: false, reload: 0, raise: 0, padLit: 0,
+        aim: -Math.PI / 2, aimId: 0, aimed: false, reload: 0, raise: 0, padLit: 0, dir: 1, sheet: SHEETS[i],
         pad: { x: duo && i === 0 ? S * 0.04 : w - S * 0.04 - padS, y: h - S * 0.04 - padS, s: padS },
       }));
       // Le gnome en image est plus grand que le gnome dessiné, et tient son arc à bout de bras :
       // ground : ligne du sol ; G : hauteur d'un gnome.
-      let ground, G;
+      let ground, G, img;
       function layout() {
-        const img = ok(gnomeImg);
+        img = gnomes.every((g) => ok(g.sheet.img));
         ground = h - S * (img ? 0.035 : 0.07);
         G = S * (img ? 0.3 : 0.24);
         for (const g of gnomes) {
-          g.px = img ? g.gx + HAND[0] * G : g.gx;
-          g.py = img ? ground + HAND[1] * G : ground - G * 0.48;
+          // le gnome se tourne du côté où il vise, et revient de face un peu plus tard, pour ne pas hésiter
+          const d = g.aim + Math.PI / 2;
+          if (Math.abs(d) > TURN_IN) g.dir = d < 0 ? 0 : 2;
+          else if (Math.abs(d) < TURN_OUT) g.dir = 1;
+          const hand = g.sheet.hand[g.dir];
+          g.px = img ? g.gx + hand[0] * G : g.gx;
+          g.py = img ? ground + hand[1] * G : ground - G * 0.48;
         }
       }
       layout();
@@ -131,7 +159,7 @@
         if (g.reload > 0) return;
         g.reload = RELOAD;
         g.raise = 1;
-        const c = Math.cos(g.aim), s = Math.sin(g.aim), v = S * 1.7, d = ok(gnomeImg) ? S * 0.08 : G * 0.7;
+        const c = Math.cos(g.aim), s = Math.sin(g.aim), v = S * 1.7, d = img ? S * 0.06 : G * 0.7;
         A.push({ x: g.px + c * d, y: g.py + s * d, vx: c * v, vy: s * v });
         FLP.sound.play(320, 0.12, 'triangle', 0.1, 2.4);
       }
@@ -297,19 +325,31 @@
 
       // Le gnome en image : la pose suit le geste (il lève l'arc quand on vise, lâche la corde au tir).
       function drawGnomeImage(ctx, g) {
-        const { gx, px, py, aim, reload, raise } = g;
+        const { gx, px, py, aim, reload, sheet } = g;
         const t = RELOAD - reload;
-        let f = Math.round(raise * 4);
+        let f = Math.round(g.raise * 4);
         if (pause > 0) f = 0;
         else if (reload > 0) f = t < 0.1 ? 5 : t < 0.25 ? 6 : t < 0.35 ? 3 : 4;
-        const [sx, sw, cx] = GNOME[f], k = G / GNOME_H, sh = GNOME_FEET - GNOME_TOP + 3;
-        ctx.drawImage(gnomeImg, sx, GNOME_TOP, sw, sh, gx - (cx - sx) * k, ground - (GNOME_FEET - GNOME_TOP) * k, sw * k, sh * k);
-        // la flèche encochée, tournée vers la visée
-        if (f === 4) drawArrow(ctx, px + Math.cos(aim) * S * 0.08, py + Math.sin(aim) * S * 0.08, aim);
+        // La flèche encochée, tournée vers la visée. Elle est dessinée avant le gnome, donc derrière l'arc,
+        // et seulement au-delà de la main qui le tient : on ne voit que ce qui en dépasse.
+        if (f === 4) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(aim);
+          ctx.beginPath();
+          ctx.rect(0, -S, S, 2 * S);
+          ctx.clip();
+          ctx.rotate(-aim);
+          ctx.translate(-px, -py);
+          drawArrow(ctx, px + Math.cos(aim) * S * 0.06, py + Math.sin(aim) * S * 0.06, aim);
+          ctx.restore();
+        }
+        const [sx, sy, sw, sh, cx] = sheet.rows[g.dir][f], k = G / sheet.H;
+        ctx.drawImage(sheet.img, sx, sy, sw, sh, gx - (cx - sx) * k, ground - sh * k, sw * k, sh * k);
       }
 
       function drawGnome(ctx, g) {
-        if (ok(gnomeImg)) return drawGnomeImage(ctx, g);
+        if (img) return drawGnomeImage(ctx, g);
         const { gx, px, py, aim, reload } = g;
         const u = G; // unité : la hauteur du gnome
         const Y = (k) => ground - k * u;
@@ -548,7 +588,7 @@
 
           if (pause <= 0) {
             // lignes de visée en pointillés (plus discrètes quand aucune main ne vise)
-            const d0 = ok(gnomeImg) ? S * 0.1 : G * 0.85;
+            const d0 = img ? S * 0.1 : G * 0.85;
             ctx.lineWidth = Math.max(2, S * 0.005);
             ctx.shadowColor = 'rgba(0,0,0,0.6)';
             ctx.shadowBlur = S * 0.006;
