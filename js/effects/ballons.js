@@ -1,6 +1,7 @@
 // Le gnome et les ballons : des ballons volent en haut de l'image, un gnome de jardin, vu de dos, les perce à l'arc.
 // On vise avec la main gauche (la flèche part du gnome vers cette main) et on tire en remuant la main droite.
-// Un ballon noir doit être percé deux fois (il devient gris), un ballon arc-en-ciel fait perdre un point.
+// Un ballon noir doit être percé deux fois (il devient gris) et rapporte 3 points, un ballon arc-en-ciel
+// fait perdre un point.
 (function () {
   const FLP = window.FLP;
   const ROUND = 60, PAUSE = 8;
@@ -85,7 +86,7 @@
     name: duo ? 'Les gnomes et les ballons (duo)' : 'Le gnome et les ballons',
     desc: duo
       ? `À deux, chacun son gnome : ${ROUND} secondes pour percer ensemble les ballons. La main gauche vise, la main droite tire.`
-      : `${ROUND} secondes pour percer les ballons : la main gauche vise, la main droite tire. Les noirs en deux flèches, pas les arc-en-ciel !`,
+      : `${ROUND} secondes pour percer les ballons : la main gauche vise, la main droite tire. Les noirs en deux flèches, pour 3 points ; pas les arc-en-ciel !`,
     icon: duo ? '🏹' : '🎈',
     colors: duo ? ['#1c7ed6', '#1b2a55'] : ['#e03131', '#1b2a55'],
     surfaces: ['mur'], // on vise et on tire avec les mains
@@ -161,10 +162,11 @@
           FLP.sound.play(210, 0.14, 'sine', 0.16, 0.6);
           return false;
         }
-        const bad = b.kind === 'arc';
-        score = Math.max(0, score + (bad ? -1 : 1)); // le score ne descend pas sous zéro
+        // un ballon noir, éclaté à la seconde flèche (il est alors gris), rapporte 3 points
+        const bad = b.kind === 'arc', pts = bad ? -1 : b.kind === 'gris' ? 3 : 1;
+        score = Math.max(0, score + pts); // le score ne descend pas sous zéro
         burst(b.x, b.y, bad ? RAINBOW : [COLORS[b.kind][0], COLORS[b.kind][1], '#ffffff'], 18);
-        labels.push({ x: b.x, y: b.y - R, text: bad ? '−1' : '+1', life: 1, bad });
+        labels.push({ x: b.x, y: b.y - R, text: bad ? '−1' : `+${pts}`, life: 1, bad });
         if (bad) FLP.sound.play(150, 0.35, 'sawtooth', 0.16, 0.5);
         else FLP.sound.play(950, 0.09, 'square', 0.14, 0.3);
         return true;

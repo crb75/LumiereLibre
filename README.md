@@ -245,11 +245,11 @@ Au sol, un gnome de jardin essaie de les percer avec son arc. Le jeu se joue au 
 - la **main droite tire** : il suffit de la remuer. Le gnome décoche une flèche, puis en reprend une
   (deux flèches par seconde au plus).
 
-Chaque ballon percé vaut 1 point, et la flèche s'arrête au premier ballon qu'elle touche. Deux difficultés
+Chaque ballon de couleur percé vaut 1 point, et la flèche s'arrête au premier ballon qu'elle touche. Deux difficultés
 sont là dès le début :
 
 - un ballon **noir** doit être percé deux fois : à la première flèche, il devient gris, sans rien rapporter ;
-  la seconde le fait éclater ;
+  la seconde le fait éclater, et il rapporte alors 3 points ;
 - un ballon **arc-en-ciel** percé fait perdre 1 point (le score ne descend pas sous zéro) : il faut tirer
   à côté, ou attendre qu'il s'écarte.
 
