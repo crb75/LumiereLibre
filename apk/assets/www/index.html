@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lumière Libre — projection interactive</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <div id="menu" class="overlay">
+    <header>
+      <h1>Lumière Libre</h1>
+      <p>Projection interactive libre et gratuite : un vidéoprojecteur, une webcam, et le sol prend vie.</p>
+      <div class="surface-row"><span>Projection sur</span><div class="seg" role="group" aria-label="Surface de projection"><button type="button" data-surface="sol">Sol</button><button type="button" data-surface="mur">Mur</button></div></div>
+      <div id="camStatus" class="status"></div>
+    </header>
+    <div id="cards" class="cards"></div>
+    <footer>
+      <button id="btnSettings" class="btn">⚙ Caméra &amp; calibration</button>
+      <button id="btnFull" class="btn">⛶ Plein écran</button>
+      <span class="keys"><kbd>M</kbd> menu · <kbd>C</kbd> réglages · <kbd>F</kbd> plein écran · <kbd>S</kbd> sol / mur · <kbd>D</kbd> voir la détection · <kbd>P</kbd> point rouge de visée · <kbd>←</kbd><kbd>→</kbd> changer d'effet</span>
+    </footer>
+  </div>
+
+  <div id="settings" class="panel hidden">
+    <div class="panel-head">
+      <h2>Caméra &amp; calibration</h2>
+      <button id="btnCloseSettings" class="btn small" aria-label="Fermer">✕</button>
+    </div>
+    <div class="row two"><span>Projection sur</span><div class="seg" role="group" aria-label="Surface de projection"><button type="button" data-surface="sol">Sol</button><button type="button" data-surface="mur">Mur</button></div></div>
+    <p class="hint">La calibration, la sensibilité et les miroirs sont mémorisés séparément pour le sol et pour le mur.</p>
+    <label class="row">Caméra
+      <select id="selCam"></select>
+    </label>
+    <div class="row two"><span>Format de l'image projetée</span><div class="seg" role="group" aria-label="Format de l'image projetée"><button type="button" data-screen="auto">Écran</button><button type="button" data-screen="16:9">16:9</button><button type="button" data-screen="16:10">16:10</button><button type="button" data-screen="4:3">4:3</button></div></div>
+    <div class="row two"><span>Format de la caméra</span><div class="seg" role="group" aria-label="Format de la caméra"><button type="button" data-ratio="16:9">16:9</button><button type="button" data-ratio="16:10">16:10</button><button type="button" data-ratio="4:3">4:3</button></div></div>
+    <p class="hint">Faites glisser les 4 poignées sur les coins de l'image projetée, dans l'ordre affiché par la mire (1 = haut-gauche, puis sens horaire).</p>
+    <canvas id="preview" width="320" height="240"></canvas>
+    <label class="row check"><input type="checkbox" id="chkMire"> Afficher la mire de calibration</label>
+    <label class="row check"><input type="checkbox" id="chkDebug"> Afficher la détection par-dessus l'effet</label>
+    <label class="row">Sensibilité <span id="valThr" class="val"></span>
+      <input type="range" id="rngThr" min="6" max="90" step="1">
+    </label>
+    <label class="row">Rémanence <span id="valPersist" class="val"></span>
+      <input type="range" id="rngPersist" min="0.1" max="1.5" step="0.05">
+    </label>
+    <div class="row two">
+      <label class="check"><input type="checkbox" id="chkFlipH"> Miroir horizontal</label>
+      <label class="check"><input type="checkbox" id="chkFlipV"> Miroir vertical</label>
+    </div>
+    <label class="row">Rotation automatique des effets
+      <select id="selRotate">
+        <option value="0">Désactivée</option>
+        <option value="1">Toutes les minutes</option>
+        <option value="2">Toutes les 2 minutes</option>
+        <option value="5">Toutes les 5 minutes</option>
+        <option value="10">Toutes les 10 minutes</option>
+      </select>
+    </label>
+    <label class="row check"><input type="checkbox" id="chkPose"> Suivre les mains (mur) et les pieds (sol) par reconnaissance de pose</label>
+    <p class="hint">Dans les jeux, seules les mains ou les pieds comptent. Décochez si l'ordinateur peine : le tri se fait alors sur le mouvement seul, moins précis. Pendant un jeu, l'aperçu montre le squelette vu par le modèle, avec un gros point par main et par pied : vert = bien visible, orange = douteux, rouge = deviné (ignoré par le jeu). <span id="poseStatus"></span></p>
+    <label class="row check"><input type="checkbox" id="chkSplit"> Deux joueurs : analyser l'image en deux moitiés (à l'essai)</label>
+    <p class="hint">À cocher si un seul des deux joueurs est reconnu. Chaque joueur est cherché dans sa moitié d'image, encadrée en pointillés dans l'aperçu. Plus lent.</p>
+    <label class="row check"><input type="checkbox" id="chkAim"> Afficher un point rouge sur chaque main ou pied suivi, pour viser</label>
+    <label class="row check"><input type="checkbox" id="chkSound"> Sons</label>
+    <div class="row two">
+      <button id="btnResetQuad" class="btn small">Réinitialiser les coins</button>
+      <span id="activity" class="val"></span>
+    </div>
+  </div>
+
+  <div id="hud" class="hud">
+    <button id="hudMenu" class="btn small">☰ Menu</button>
+    <button id="hudSettings" class="btn small">⚙</button>
+    <button id="hudFull" class="btn small">⛶</button>
+  </div>
+
+  <script src="js/core.js"></script>
+  <script src="js/motion.js"></script>
+  <script src="js/effects/eau.js"></script>
+  <script src="js/effects/feuilles.js"></script>
+  <script src="js/effects/bulles.js"></script>
+  <script src="js/effects/peinture.js"></script>
+  <script src="js/effects/etang.js"></script>
+  <script src="js/effects/etoiles.js"></script>
+  <script src="js/effects/taupes.js"></script>
+  <script src="js/effects/foot.js"></script>
+  <script src="js/effects/hockey.js"></script>
+  <script src="js/effects/raquettes.js"></script>
+  <script src="js/effects/curling.js"></script>
+  <script src="js/effects/briques.js"></script>
+  <script src="js/effects/sapin.js"></script>
+  <script src="js/effects/hotte.js"></script>
+  <script src="js/effects/ballons.js"></script>
+  <script src="js/effects/patinoire.js"></script>
+  <script src="js/effects/lave.js"></script>
+  <script src="js/effects/dalles.js"></script>
+  <script src="js/effects/montre.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

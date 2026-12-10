@@ -1,0 +1,49 @@
+# Lumière Libre pour Android
+
+Ce dossier fabrique `lumierelibre.apk` : tout le projet Lumière Libre dans une application Android, pour une
+tablette, un téléphone, un boîtier TV ou un vidéoprojecteur sous Android (Android 7 ou plus récent).
+
+L'application est une simple enveloppe : elle affiche en plein écran la page web du projet, recopiée telle
+quelle dans `assets/www`. Rien n'est modifié dans le projet d'origine, et l'application ne se connecte
+jamais au réseau.
+
+## Fabriquer l'APK
+
+1. Une seule fois : `./install-sdk.sh` installe le SDK Android (environ 300 Mo, dans `~/Library/Android/sdk`).
+   Lancer ce script vaut acceptation des licences du SDK Android. Il faut aussi un JDK 17.
+2. `./build.sh` fabrique `lumierelibre.apk` dans ce dossier.
+
+Après une modification du projet, `./build.sh --sync` recopie d'abord le projet dans `assets/www`
+(l'ancienne copie est remplacée ; les originaux ne sont jamais touchés), puis refabrique l'APK.
+
+À la première fabrication, `build.sh` crée la clé de signature `lumierelibre.keystore`. Gardez-la : Android
+n'accepte de mettre à jour une application installée que si la nouvelle version est signée avec la même clé.
+
+## Installer
+
+- Par USB : `adb install -r lumierelibre.apk` (débogage USB activé sur l'appareil).
+- Ou copiez le fichier sur l'appareil et ouvrez-le, en autorisant l'installation d'applications de source
+  inconnue.
+
+Au premier lancement, Android demande l'accès à la caméra.
+
+## Ce qui change par rapport au navigateur
+
+- L'application est toujours en plein écran, en paysage, et empêche la mise en veille de l'écran.
+- La touche **Retour** d'Android remplace `Échap` : elle ouvre ou ferme le menu, ou ferme les réglages.
+  Deux appuis rapprochés quittent l'application.
+- Sur un écran tactile, un appui fait apparaître les boutons Menu et Réglages pendant un effet.
+- Avec un clavier branché, les raccourcis du projet fonctionnent, sauf `F` (plein écran, inutile ici) et
+  `J` (enregistrement du journal de pose, impossible dans l'application).
+- La caméra est celle de l'appareil, ou une webcam USB si l'appareil et sa version d'Android les gèrent ;
+  elle se choisit dans **Caméra & calibration**.
+- La reconnaissance de pose demande un appareil assez puissant ; sinon, décochez-la dans les réglages.
+
+## Contenu
+
+| Fichier | Rôle |
+| --- | --- |
+| `assets/www/` | copie du projet (page, scripts, images, sons, MediaPipe) |
+| `src/…/MainActivity.java` | l'application : sert `assets/www` à une WebView et lui accorde la caméra |
+| `AndroidManifest.xml`, `res/` | déclaration de l'application, nom, icône |
+| `build.sh`, `install-sdk.sh` | fabrication de l'APK, installation du SDK |

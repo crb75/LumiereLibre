@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un faisceau de lumière qui tombe sur le sol, où il dessine une tache claire. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#101626" android:pathData="M24,24m-24,0a24,24 0,1 1,48 0a24,24 0,1 1,-48 0" />
+    <path android:fillColor="#55FFD86B" android:pathData="M24,9 L10,35 L38,35 Z" />
+    <path android:fillColor="#FFD86B" android:pathData="M24,35m-14,0a14,4.5 0,1 1,28 0a14,4.5 0,1 1,-28 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M24,9m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+</vector>
