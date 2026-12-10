@@ -54,7 +54,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
 Briques de lumière, Le chat et le sapin, La hotte du Père Noël,
-Patinoire (sol et mur), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre (sol uniquement).
+Patinoire (sol et mur), Le gnome et les ballons (mur uniquement), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre (sol uniquement).
 
 ## Sol ou mur
 
@@ -67,7 +67,7 @@ Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) cha
 ## Mains au mur, pieds au sol
 
 Dans les jeux (Bulles, Chasse aux étoiles, Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière,
-Le chat et le sapin, La hotte du Père Noël, Patinoire, Le sol est de la lave, Saute-dalles, La montre), le reste du corps est ignoré : on joue
+Le chat et le sapin, La hotte du Père Noël, Le gnome et les ballons, Patinoire, Le sol est de la lave, Saute-dalles, La montre), le reste du corps est ignoré : on joue
 avec les **mains** quand on projette au mur, avec les **pieds** quand on projette au sol. Les effets
 d'ambiance (eau, feuilles, peinture, étang) réagissent toujours à tout le corps.
 
@@ -235,6 +235,35 @@ chaque lancement du jeu) ; si elle manque, le jeu les dessine lui-même.
 Ce jeu est fait pour la reconnaissance de pose. Sans elle, la caméra peut prendre un jouet projeté qui
 tombe pour un mouvement : baissez alors la sensibilité.
 
+## Le gnome et les ballons
+
+Des ballons rouges, bleus, verts, jaunes, noirs et arc-en-ciel volent au hasard dans le haut de l'image.
+Au sol, un gnome de jardin essaie de les percer avec son arc. Le jeu se joue au mur, avec les deux mains :
+
+- la **main gauche vise** : l'arc se tourne vers elle, et une ligne en pointillés montre où partira la flèche ;
+- la **main droite tire** : il suffit de la remuer. Le gnome décoche une flèche, puis en reprend une
+  (deux flèches par seconde au plus).
+
+Chaque ballon percé vaut 1 point, et la flèche s'arrête au premier ballon qu'elle touche. Deux difficultés
+sont là dès le début :
+
+- un ballon **noir** doit être percé deux fois : à la première flèche, il devient gris, sans rien rapporter ;
+  la seconde le fait éclater ;
+- un ballon **arc-en-ciel** percé fait perdre 1 point (le score ne descend pas sous zéro) : il faut tirer
+  à côté, ou attendre qu'il s'écarte.
+
+La partie dure 1 minute ; les ballons vont un peu plus vite vers la fin. Un ballon que personne ne perce
+finit par s'envoler, et un autre le remplace. Le score et le record s'affichent à la fin, puis une nouvelle
+partie démarre.
+
+Les ballons viennent de la planche `img/ballons.png` (sept ballons sur fond transparent) ; si elle manque,
+le jeu les dessine lui-même, comme il dessine le gnome.
+
+Ce jeu a besoin de la reconnaissance de pose : c'est elle qui distingue la main gauche de la main droite
+(celles du joueur, qu'il soit vu de face ou de dos). S'il y a plusieurs joueurs, le gnome suit la première
+main gauche vue, et n'importe quelle main droite tire. Sans la reconnaissance de pose, ou à la souris, on
+vise là où l'on bouge et l'on tire en bougeant sur la dalle « TIR », en bas à droite.
+
 ## Patinoire
 
 La glace défile sans fin vers la gauche. Un T-rex en costume de licorne, chaussé de patins et entouré d'un
@@ -344,6 +373,8 @@ FLP.register({
         // motion.sample(nx, ny)   -> activité 0..1 à une position normalisée
         // motion.forEachHit(fn)   -> fn(nx, ny) pour chaque cellule en mouvement sur cette image
         // motion.gradient(nx, ny, out) -> direction de la zone la plus active
+        // motion.tracked          -> avec `limbs: true` et la reconnaissance de pose : un objet
+        //                            { id, x, y, vx, vy, side } par main ou pied (side 0 : gauche, 1 : droite)
       },
       draw(ctx, w, h) { /* dessin Canvas 2D */ },
     };

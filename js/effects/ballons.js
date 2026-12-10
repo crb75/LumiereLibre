@@ -1,0 +1,514 @@
+// Le gnome et les ballons : des ballons volent en haut de l'image, un gnome de jardin les perce à l'arc.
+// On vise avec la main gauche (la flèche part du gnome vers cette main) et on tire en remuant la main droite.
+// Un ballon noir doit être percé deux fois (il devient gris), un ballon arc-en-ciel fait perdre un point.
+(function () {
+  const FLP = window.FLP;
+  const ROUND = 60, PAUSE = 8;
+  const MAX = 8; // ballons en vol
+  const RELOAD = 0.45; // délai entre deux flèches
+  const SHAKE = 0.5; // vitesse de la main droite (hauteurs d'image par seconde) qui déclenche le tir
+  const LIM = 0.2; // la visée reste au-dessus de l'horizon, à 0,2 radian près
+  const COLORS = {
+    rouge: ['#ff6b6b', '#c92a2a'],
+    bleu: ['#4dabf7', '#1864ab'],
+    vert: ['#69db7c', '#2b8a3e'],
+    jaune: ['#ffe066', '#f08c00'],
+    noir: ['#3a3d44', '#0b0b0d'],
+    gris: ['#ced4da', '#6c757d'],
+  };
+  const PLAIN = ['rouge', 'bleu', 'vert', 'jaune'];
+  const RAINBOW = ['#ff5252', '#ff9f1a', '#ffe14d', '#51cf66', '#339af0', '#b061ff'];
+
+  // Les ballons viennent de la planche img/ballons.png (fond transparent) : sept ballons côte à côte, avec leur
+  // ruban. Pour chacun : première colonne et largeur dans la planche. Le corps du ballon occupe les lignes
+  // BODY_Y à BODY_Y + 2 * BODY_R. Si l'image ne se charge pas, le jeu dessine ses propres ballons.
+  const SHEET = { rouge: [22, 244], bleu: [272, 245], vert: [521, 242], jaune: [766, 243], noir: [1013, 243], gris: [1260, 244], arc: [1510, 244] };
+  const SHEET_Y = 225, SHEET_H = 516, BODY_Y = 229, BODY_R = 145;
+  const sheet = new Image();
+  sheet.src = 'img/ballons.png';
+
+  FLP.register({
+    id: 'ballons',
+    name: 'Le gnome et les ballons',
+    desc: `${ROUND} secondes pour percer les ballons : la main gauche vise, la main droite tire. Les noirs en deux flèches, pas les arc-en-ciel !`,
+    icon: '🎈',
+    colors: ['#e03131', '#1b2a55'],
+    surfaces: ['mur'], // on vise et on tire avec les mains
+    limbs: true,
+    create(w, h) {
+      const S = Math.min(w, h);
+      const R = S * 0.055; // rayon d'un ballon
+      const ground = h - S * 0.07; // ligne du sol
+      const G = S * 0.24; // hauteur du gnome
+      const gx = w / 2, px = gx, py = ground - G * 0.48; // le gnome, et l'épaule qui porte l'arc
+      const yMin = S * 0.1 + R, yMax = Math.min(h * 0.56, py - G * 0.75); // couloir des ballons
+      const pad = { x: w - S * 0.27, y: h - S * 0.27, s: S * 0.23 }; // dalle de tir, sans reconnaissance de pose
+      const stars = [], tufts = [];
+      for (let i = 0; i < 70; i++) stars.push({ x: FLP.rand(w), y: FLP.rand(ground * 0.8), r: FLP.rand(0.6, 1.8), ph: FLP.rand(FLP.TAU) });
+      for (let i = 0; i < 60; i++) tufts.push({ x: FLP.rand(w), y: FLP.rand(ground, h), s: FLP.rand(0.6, 1.2) });
+      const B = [], A = [], P = [], labels = [];
+      let score = 0, best = 0, left = ROUND, pause = 0, time = 0, spawnIn = 0;
+      let aim = -Math.PI / 2, aimId = 0, aimed = false, reload = 0, padOn = false, padLit = 0;
+
+      function spawn() {
+        const k = Math.random();
+        const kind = k < 0.14 ? 'arc' : k < 0.34 ? 'noir' : PLAIN[Math.floor(FLP.rand(PLAIN.length))];
+        B.push({
+          x: FLP.rand(R * 2, w - R * 2), y: -R * 2.5, kind, a: Math.PI / 2 + FLP.rand(-0.6, 0.6), turn: 0,
+          v: S * FLP.rand(0.1, 0.2), life: FLP.rand(9, 15), ph: FLP.rand(FLP.TAU), flash: 0,
+        });
+      }
+
+      function burst(x, y, colors, n) {
+        for (let j = 0; j < n; j++) {
+          const a = FLP.rand(FLP.TAU), sp = S * FLP.rand(0.1, 0.5);
+          P.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, c: colors[j % colors.length], rot: FLP.rand(FLP.TAU) });
+        }
+      }
+
+      // une flèche touche le ballon b : renvoie true si le ballon éclate
+      function pierce(b) {
+        if (b.kind === 'noir') {
+          b.kind = 'gris'; // percé une fois : il devient gris, et il faudra une seconde flèche
+          b.flash = 1;
+          burst(b.x, b.y, ['#495057', '#868e96'], 8);
+          FLP.sound.play(210, 0.14, 'sine', 0.16, 0.6);
+          return false;
+        }
+        const bad = b.kind === 'arc';
+        score = Math.max(0, score + (bad ? -1 : 1)); // le score ne descend pas sous zéro
+        burst(b.x, b.y, bad ? RAINBOW : [COLORS[b.kind][0], COLORS[b.kind][1], '#ffffff'], 18);
+        labels.push({ x: b.x, y: b.y - R, text: bad ? '−1' : '+1', life: 1, bad });
+        if (bad) FLP.sound.play(150, 0.35, 'sawtooth', 0.16, 0.5);
+        else FLP.sound.play(950, 0.09, 'square', 0.14, 0.3);
+        return true;
+      }
+
+      function fire() {
+        if (reload > 0) return;
+        reload = RELOAD;
+        const c = Math.cos(aim), s = Math.sin(aim), v = S * 1.7;
+        A.push({ x: px + c * G * 0.7, y: py + s * G * 0.7, vx: c * v, vy: s * v });
+        FLP.sound.play(320, 0.12, 'triangle', 0.1, 2.4);
+      }
+
+      // Visée et tir. Avec la reconnaissance de pose : main gauche et main droite de la personne.
+      // Sans elle (ou à la souris) : on vise là où ça bouge, et on tire en bougeant sur la dalle « TIR ».
+      function controls(dt, m) {
+        let tx = 0, ty = 0, has = false;
+        padOn = !m.limbPose;
+        if (m.limbPose) {
+          let hand = null, shake = 0;
+          for (const t of m.tracked) {
+            if (t.side === 0) {
+              if (t.id === aimId || !hand) hand = t; // on reste sur la main déjà suivie
+            } else shake = Math.max(shake, Math.hypot(t.vx * w, t.vy * h) / S);
+          }
+          if (hand) {
+            aimId = hand.id;
+            tx = hand.x * w;
+            ty = hand.y * h;
+            has = true;
+          }
+          if (shake > SHAKE) fire();
+        } else {
+          let n = 0, onPad = false;
+          m.forEachHit((nx, ny) => {
+            const x = nx * w, y = ny * h;
+            if (x > pad.x && y > pad.y) onPad = true;
+            else if (x < pad.x - R || y < pad.y - R) {
+              tx += x;
+              ty += y;
+              n++;
+            }
+          });
+          if (n) {
+            tx /= n;
+            ty /= n;
+            has = true;
+          }
+          if (onPad) {
+            padLit = 0.25;
+            fire();
+          }
+        }
+        aimed = has;
+        if (!has) return;
+        const dx = tx - px, dy = ty - py;
+        if (Math.hypot(dx, dy) < S * 0.06) return; // main sur l'épaule du gnome : direction trop incertaine
+        let a = Math.atan2(dy, dx);
+        if (dy > 0) a = dx < 0 ? -Math.PI + LIM : -LIM;
+        a = FLP.clamp(a, -Math.PI + LIM, -LIM);
+        aim += (a - aim) * (1 - Math.exp(-dt * 14));
+      }
+
+      function drawBalloon(ctx, b) {
+        if (sheet.complete && sheet.naturalWidth) {
+          const [sx, sw] = SHEET[b.kind], k = R / BODY_R;
+          if (b.kind === 'noir') {
+            // projeté, le noir ne se voit pas : un halo clair le détache du ciel
+            ctx.shadowColor = 'rgba(255,255,255,0.9)';
+            ctx.shadowBlur = R * 0.35;
+          }
+          ctx.drawImage(sheet, sx, SHEET_Y, sw, SHEET_H, b.x - (sw * k) / 2, b.y - R - (BODY_Y - SHEET_Y) * k, sw * k, SHEET_H * k);
+          ctx.shadowBlur = 0;
+          if (b.flash > 0) {
+            ctx.fillStyle = `rgba(255,255,255,${b.flash * 0.8})`;
+            ctx.beginPath();
+            ctx.ellipse(b.x, b.y, R * 0.84, R, 0, 0, FLP.TAU);
+            ctx.fill();
+          }
+          return;
+        }
+        const rx = R * 0.84, ry = R, sway = Math.sin(time * 3 + b.ph) * R * 0.3;
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = Math.max(1, S * 0.003);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y + ry * 1.12);
+        ctx.quadraticCurveTo(b.x + sway, b.y + ry * 1.6, b.x - sway * 0.5, b.y + ry * 2.2);
+        ctx.stroke();
+        let fill, dark;
+        if (b.kind === 'arc') {
+          fill = ctx.createLinearGradient(b.x - rx, b.y - ry, b.x + rx, b.y + ry);
+          RAINBOW.forEach((c, i) => {
+            fill.addColorStop(i / 6, c);
+            fill.addColorStop((i + 1) / 6, c);
+          });
+          dark = RAINBOW[5];
+        } else {
+          fill = ctx.createRadialGradient(b.x - rx * 0.35, b.y - ry * 0.4, R * 0.1, b.x, b.y, R * 1.1);
+          fill.addColorStop(0, COLORS[b.kind][0]);
+          fill.addColorStop(1, COLORS[b.kind][1]);
+          dark = COLORS[b.kind][1];
+        }
+        ctx.fillStyle = dark; // le nœud
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y + ry * 0.95);
+        ctx.lineTo(b.x - R * 0.14, b.y + ry * 1.16);
+        ctx.lineTo(b.x + R * 0.14, b.y + ry * 1.16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.ellipse(b.x, b.y, rx, ry, 0, 0, FLP.TAU);
+        ctx.fill();
+        if (b.kind === 'noir') {
+          // projeté, le noir ne se voit pas : un liseré clair le détache du ciel
+          ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+          ctx.lineWidth = Math.max(2, S * 0.005);
+          ctx.stroke();
+        }
+        if (b.flash > 0) {
+          ctx.fillStyle = `rgba(255,255,255,${b.flash * 0.8})`;
+          ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(b.x - rx * 0.38, b.y - ry * 0.42, rx * 0.2, ry * 0.3, -0.5, 0, FLP.TAU);
+        ctx.fill();
+      }
+
+      // flèche dont la pointe est en (x, y), dirigée selon l'angle a
+      function drawArrow(ctx, x, y, a) {
+        const L = S * 0.075;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.strokeStyle = '#e8c58a';
+        ctx.lineWidth = Math.max(2, S * 0.006);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-L, 0);
+        ctx.lineTo(-L * 0.12, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#f1f3f5';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-L * 0.22, -L * 0.09);
+        ctx.lineTo(-L * 0.22, L * 0.09);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ff6b6b'; // empennage
+        ctx.beginPath();
+        ctx.moveTo(-L, 0);
+        ctx.lineTo(-L * 1.1, -L * 0.11);
+        ctx.lineTo(-L * 0.82, 0);
+        ctx.lineTo(-L * 1.1, L * 0.11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawGnome(ctx) {
+        const u = G; // unité : la hauteur du gnome
+        const Y = (k) => ground - k * u;
+        // bottes
+        ctx.fillStyle = '#4a2f1b';
+        ctx.beginPath();
+        ctx.ellipse(gx - u * 0.11, Y(0.02), u * 0.11, u * 0.045, 0, 0, FLP.TAU);
+        ctx.ellipse(gx + u * 0.11, Y(0.02), u * 0.11, u * 0.045, 0, 0, FLP.TAU);
+        ctx.fill();
+        // pantalon et tunique
+        ctx.fillStyle = '#2f9e44';
+        ctx.fillRect(gx - u * 0.14, Y(0.2), u * 0.28, u * 0.17);
+        ctx.fillStyle = '#1c7ed6';
+        ctx.beginPath();
+        ctx.moveTo(gx - u * 0.21, Y(0.15));
+        ctx.quadraticCurveTo(gx - u * 0.25, Y(0.5), gx - u * 0.13, Y(0.56));
+        ctx.lineTo(gx + u * 0.13, Y(0.56));
+        ctx.quadraticCurveTo(gx + u * 0.25, Y(0.5), gx + u * 0.21, Y(0.15));
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#3b2a1a'; // ceinture
+        ctx.fillRect(gx - u * 0.215, Y(0.27), u * 0.43, u * 0.045);
+        ctx.fillStyle = '#ffd43b';
+        ctx.fillRect(gx - u * 0.035, Y(0.28), u * 0.07, u * 0.065);
+        // tête
+        ctx.fillStyle = '#f3c9a5';
+        ctx.beginPath();
+        ctx.arc(gx, Y(0.64), u * 0.115, 0, FLP.TAU);
+        ctx.fill();
+        // barbe
+        ctx.fillStyle = '#f8f9fa';
+        ctx.beginPath();
+        ctx.moveTo(gx - u * 0.125, Y(0.64));
+        ctx.quadraticCurveTo(gx - u * 0.16, Y(0.42), gx, Y(0.3));
+        ctx.quadraticCurveTo(gx + u * 0.16, Y(0.42), gx + u * 0.125, Y(0.64));
+        ctx.quadraticCurveTo(gx, Y(0.56), gx - u * 0.125, Y(0.64));
+        ctx.fill();
+        // yeux et nez
+        ctx.fillStyle = '#212529';
+        ctx.beginPath();
+        ctx.arc(gx - u * 0.045, Y(0.67), u * 0.014, 0, FLP.TAU);
+        ctx.arc(gx + u * 0.045, Y(0.67), u * 0.014, 0, FLP.TAU);
+        ctx.fill();
+        ctx.fillStyle = '#e8a383';
+        ctx.beginPath();
+        ctx.arc(gx, Y(0.62), u * 0.032, 0, FLP.TAU);
+        ctx.fill();
+        // bonnet pointu
+        ctx.fillStyle = '#e03131';
+        ctx.beginPath();
+        ctx.moveTo(gx - u * 0.15, Y(0.69));
+        ctx.quadraticCurveTo(gx - u * 0.07, Y(0.9), gx + u * 0.03, Y(1));
+        ctx.quadraticCurveTo(gx + u * 0.08, Y(0.86), gx + u * 0.15, Y(0.69));
+        ctx.quadraticCurveTo(gx, Y(0.74), gx - u * 0.15, Y(0.69));
+        ctx.fill();
+
+        // bras et arc, tournés vers la visée ; la corde se retend pendant le rechargement
+        const ready = 1 - reload / RELOAD, grip = u * 0.6, br = u * 0.36, open = 1.05;
+        const ex = grip - br * (1 - Math.cos(open)), ey = br * Math.sin(open); // extrémités de l'arc
+        const nock = ex - u * 0.24 * ready;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(aim);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#1864ab'; // bras qui tient l'arc
+        ctx.lineWidth = u * 0.06;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(grip - u * 0.03, 0);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)'; // corde
+        ctx.lineWidth = Math.max(1, u * 0.012);
+        ctx.beginPath();
+        ctx.moveTo(ex, -ey);
+        ctx.lineTo(nock, 0);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.strokeStyle = '#b5712b'; // arc
+        ctx.lineWidth = u * 0.045;
+        ctx.beginPath();
+        ctx.arc(grip - br, 0, br, -open, open);
+        ctx.stroke();
+        ctx.fillStyle = '#f3c9a5'; // main
+        ctx.beginPath();
+        ctx.arc(grip - u * 0.01, 0, u * 0.04, 0, FLP.TAU);
+        ctx.fill();
+        ctx.restore();
+        if (ready > 0.35) {
+          const d = nock + S * 0.075;
+          drawArrow(ctx, px + Math.cos(aim) * d, py + Math.sin(aim) * d, aim);
+        }
+      }
+
+      return {
+        update(dt, m) {
+          time += dt;
+          for (let i = P.length - 1; i >= 0; i--) {
+            const p = P[i];
+            p.life -= dt * 1.5;
+            p.vy += S * 0.9 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            if (p.life <= 0) P.splice(i, 1);
+          }
+          for (let i = labels.length - 1; i >= 0; i--) {
+            labels[i].life -= dt;
+            labels[i].y -= S * 0.08 * dt;
+            if (labels[i].life <= 0) labels.splice(i, 1);
+          }
+          if (pause > 0) {
+            pause -= dt;
+            if (pause <= 0) {
+              score = 0;
+              left = ROUND;
+              spawnIn = 0;
+            }
+            return;
+          }
+          left -= dt;
+          if (left <= 0) {
+            best = Math.max(best, score);
+            pause = PAUSE;
+            B.length = A.length = 0;
+            FLP.sound.play(520, 0.5, 'triangle', 0.2, 0.5);
+            return;
+          }
+          reload = Math.max(0, reload - dt);
+          padLit = Math.max(0, padLit - dt);
+          controls(dt, m);
+
+          spawnIn -= dt;
+          if (spawnIn <= 0 && B.length < MAX) {
+            spawn();
+            spawnIn = FLP.rand(0.3, 0.8);
+          }
+          const fast = 1 + 0.6 * (1 - left / ROUND); // les ballons accélèrent un peu au fil de la partie
+          for (let i = B.length - 1; i >= 0; i--) {
+            const b = B[i];
+            b.life -= dt;
+            b.flash = Math.max(0, b.flash - dt * 3);
+            if (b.life <= 0) {
+              // trop vieux : il s'envole par le haut
+              b.y -= S * 0.35 * dt;
+              if (b.y < -R * 3) B.splice(i, 1);
+              continue;
+            }
+            // vol erratique : le cap dérive au hasard, et le ballon rebondit sur les bords de son couloir
+            b.turn += FLP.rand(-6, 6) * dt - b.turn * dt;
+            b.a += b.turn * dt;
+            let vx = Math.cos(b.a), vy = Math.sin(b.a);
+            if ((b.x < R && vx < 0) || (b.x > w - R && vx > 0)) vx = -vx;
+            if ((b.y < yMin && vy < 0) || (b.y > yMax && vy > 0)) vy = -vy;
+            b.a = Math.atan2(vy, vx);
+            b.x += vx * b.v * fast * dt;
+            b.y += vy * b.v * fast * dt;
+          }
+
+          for (let i = A.length - 1; i >= 0; i--) {
+            const a = A[i];
+            const steps = Math.max(1, Math.ceil((Math.hypot(a.vx, a.vy) * dt) / (R * 0.5)));
+            let gone = false;
+            for (let s = 0; s < steps && !gone; s++) {
+              a.x += (a.vx * dt) / steps;
+              a.y += (a.vy * dt) / steps;
+              for (let j = B.length - 1; j >= 0; j--) {
+                const b = B[j];
+                if (((a.x - b.x) / (R * 0.84)) ** 2 + ((a.y - b.y) / R) ** 2 > 1) continue;
+                if (pierce(b)) B.splice(j, 1);
+                gone = true; // la flèche s'arrête au premier ballon touché
+                break;
+              }
+            }
+            if (gone || a.x < -S * 0.1 || a.x > w + S * 0.1 || a.y < -S * 0.1) A.splice(i, 1);
+          }
+        },
+        draw(ctx) {
+          const bg = ctx.createLinearGradient(0, 0, 0, ground);
+          bg.addColorStop(0, '#111a3d');
+          bg.addColorStop(1, '#2b3f7a');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, w, h);
+          for (const s of stars) {
+            ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.25 * Math.sin(time * 1.5 + s.ph)})`;
+            ctx.fillRect(s.x, s.y, s.r, s.r);
+          }
+          ctx.fillStyle = '#1e5a26';
+          ctx.fillRect(0, ground, w, h - ground);
+          ctx.strokeStyle = '#3f8f3a';
+          ctx.lineWidth = Math.max(1, S * 0.004);
+          ctx.beginPath();
+          for (const t of tufts) {
+            const k = S * 0.018 * t.s;
+            ctx.moveTo(t.x - k * 0.5, t.y);
+            ctx.lineTo(t.x - k * 0.8, t.y - k);
+            ctx.moveTo(t.x, t.y);
+            ctx.lineTo(t.x, t.y - k * 1.3);
+            ctx.moveTo(t.x + k * 0.5, t.y);
+            ctx.lineTo(t.x + k * 0.8, t.y - k);
+          }
+          ctx.stroke();
+
+          if (padOn && pause <= 0) {
+            // dalle de tir, quand la reconnaissance de pose ne commande pas le jeu
+            ctx.fillStyle = padLit > 0 ? 'rgba(255,212,59,0.85)' : 'rgba(255,212,59,0.3)';
+            ctx.strokeStyle = '#ffd43b';
+            ctx.lineWidth = Math.max(2, S * 0.006);
+            ctx.beginPath();
+            ctx.rect(pad.x, pad.y, pad.s, pad.s);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = `800 ${Math.round(S * 0.06)}px system-ui, sans-serif`;
+            ctx.fillText('TIR', pad.x + pad.s / 2, pad.y + pad.s / 2);
+          }
+
+          for (const b of B) drawBalloon(ctx, b);
+
+          if (pause <= 0) {
+            // ligne de visée en pointillés (plus discrète quand aucune main ne vise)
+            const c = Math.cos(aim), s = Math.sin(aim);
+            ctx.strokeStyle = `rgba(255,255,255,${aimed ? 0.55 : 0.2})`;
+            ctx.lineWidth = Math.max(2, S * 0.004);
+            ctx.setLineDash([S * 0.012, S * 0.02]);
+            ctx.beginPath();
+            ctx.moveTo(px + c * G * 0.85, py + s * G * 0.85);
+            ctx.lineTo(px + c * S * 0.55, py + s * S * 0.55);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          for (const a of A) drawArrow(ctx, a.x, a.y, Math.atan2(a.vy, a.vx));
+          drawGnome(ctx);
+
+          for (const p of P) {
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.c;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot + p.life * 5);
+            ctx.fillRect(-S * 0.008, -S * 0.004, S * 0.016, S * 0.008);
+            ctx.restore();
+          }
+          ctx.globalAlpha = 1;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = `800 ${Math.round(S * 0.055)}px system-ui, sans-serif`;
+          for (const l of labels) {
+            ctx.fillStyle = l.bad ? `rgba(255,135,135,${l.life})` : `rgba(255,255,255,${l.life})`;
+            ctx.fillText(l.text, l.x, l.y);
+          }
+
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          if (pause > 0) {
+            ctx.font = `800 ${Math.round(S * 0.16)}px system-ui, sans-serif`;
+            ctx.fillText(`${score} 🎈`, w / 2, h * 0.36);
+            ctx.font = `600 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
+            ctx.fillStyle = 'rgba(255,255,255,0.7)';
+            ctx.fillText(`Record : ${best}  ·  Nouvelle partie dans ${Math.ceil(pause)} s`, w / 2, h * 0.52);
+          } else {
+            ctx.textBaseline = 'top';
+            ctx.font = `700 ${Math.round(S * 0.06)}px system-ui, sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.fillText(`🎈 ${score}`, S * 0.04, S * 0.03);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = left < 10 ? '#ff8787' : 'rgba(255,255,255,0.9)';
+            ctx.fillText(`${Math.ceil(left)} s`, w - S * 0.04, S * 0.03);
+          }
+        },
+      };
+    },
+  });
+})();

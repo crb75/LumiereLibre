@@ -49,6 +49,10 @@
   const limbMask = new Uint8Array(N);
   const plantMask = new Uint8Array(N); // pieds posés au sol (voir _plant)
   const planted = []; // pour chaque point de points[track] : est-ce un pied posé ?
+  // Mains ou pieds suivis par la reconnaissance de pose, un objet par membre : { id, x, y (écran, 0..1, peut
+  // déborder un peu), vx, vy (écrans par seconde), side (0 : gauche de la personne, 1 : droite) }.
+  // Vide sans la reconnaissance de pose. Pour les jeux qui distinguent la main gauche de la droite.
+  const tracked = [];
   const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
   // Suivi de chaque main et de chaque pied d'une analyse à la suivante (voir _follow). Positions en cellules.
   // { x, y : position lissée ; dx, dy : dérivée lissée (filtre) ; vx, vy : vitesse ; t : dernier instant vu ;
@@ -419,6 +423,7 @@
     points,
     planted,
     coasting,
+    tracked,
     journal,
     tiles,
     split: false, // la dernière analyse a-t-elle été faite en deux moitiés ?
@@ -486,7 +491,8 @@
       for (const kind in PARTS) {
         cands.length = 0;
         for (const lm of list) {
-          for (const ids of PARTS[kind]) {
+          for (let side = 0; side < 2; side++) {
+            const ids = PARTS[kind][side]; // 0 : membre gauche de la personne, 1 : membre droit
             // moyenne des points de la main (ou du pied), pondérée par leur visibilité : un point qui
             // devient visible ou cesse de l'être ne fait pas sauter la position
             let x = 0, y = 0, n = 0, s = 0;
@@ -509,7 +515,7 @@
             if (S.flipH) u = 1 - u;
             if (S.flipV) v = 1 - v;
             // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
-            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s });
+            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, side });
           }
         }
         this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
@@ -654,6 +660,7 @@
         tr.y += a * (c.y - oy);
         tr.vx += 0.6 * ((tr.x - ox) / dt - tr.vx);
         tr.vy += 0.6 * ((tr.y - oy) / dt - tr.vy);
+        tr.sd += 0.3 * (c.side - tr.sd); // côté lissé : une erreur passagère du modèle ne l'inverse pas
         tr.t = now;
       }
       for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
@@ -670,7 +677,7 @@
           }
         }
         if (lost >= 0) list.splice(lost, 1);
-        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, id: ++trackId });
+        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, id: ++trackId, sd: c.side });
       }
       // au-delà du plafond, on retire d'abord les suivis qui ne sont plus vus depuis le plus longtemps
       if (cap > 0 && list.length > cap) {
@@ -733,6 +740,7 @@
       // Le modèle ne voit personne (caméra trop à la verticale, joueur trop petit ou trop sombre) :
       // plutôt que de rendre le jeu injouable, on revient au tri du mouvement.
       this.limbPose = !!(S.pose && landmarker && unseen < 1.5);
+      tracked.length = 0;
       if (!this.limbPose) {
         const mask = kind === 'hands' ? this.computeHands() : this.computeFeet(0.4);
         for (let i = 0; i < N; i++) {
@@ -764,6 +772,7 @@
         tr.px = x;
         tr.py = y;
         tr.pt = now;
+        tracked.push({ id: tr.id, x: x / GW, y: y / GH, vx: tr.vx / GW, vy: tr.vy / GH, side: tr.sd > 0.5 ? 1 : 0 });
         if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
         pts.push(x / GW, y / GH);
         planted.push(kind === 'feet' && tr.planted);
