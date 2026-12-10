@@ -47,44 +47,51 @@
   bgImg.src = 'img/paysage.jpg';
   const ok = (img) => img.complete && img.naturalWidth > 0;
 
-  FLP.register({
-    id: 'ballons',
-    name: 'Le gnome et les ballons',
-    desc: `${ROUND} secondes pour percer les ballons : la main gauche vise, la main droite tire. Les noirs en deux flèches, pas les arc-en-ciel !`,
-    icon: '🎈',
-    colors: ['#e03131', '#1b2a55'],
+  // Le même jeu en deux versions : un gnome, ou deux gnomes (duo) qui font équipe, chacun au milieu de sa
+  // moitié d'image. Les deux tirent sur toute l'image et marquent pour le même score.
+  const game = (duo) => ({
+    id: duo ? 'ballons2' : 'ballons',
+    name: duo ? 'Les gnomes et les ballons (duo)' : 'Le gnome et les ballons',
+    desc: duo
+      ? `À deux, chacun son gnome : ${ROUND} secondes pour percer ensemble les ballons. La main gauche vise, la main droite tire.`
+      : `${ROUND} secondes pour percer les ballons : la main gauche vise, la main droite tire. Les noirs en deux flèches, pas les arc-en-ciel !`,
+    icon: duo ? '🏹' : '🎈',
+    colors: duo ? ['#1c7ed6', '#1b2a55'] : ['#e03131', '#1b2a55'],
     surfaces: ['mur'], // on vise et on tire avec les mains
     limbs: true,
     create(w, h) {
       const S = Math.min(w, h);
       const R = S * 0.055; // rayon d'un ballon
-      const gx = w / 2;
+      // Les gnomes. gx : position ; (px, py) : point d'où partent ses flèches ; x0, x1 : la part de l'image
+      // (0..1) où se tient son joueur ; aim : angle de visée ; aimId : la main gauche qu'il suit ;
+      // raise : 0, arc au repos, à 1, arc levé ; pad : sa dalle de tir, sans reconnaissance de pose.
+      const padS = S * 0.23;
+      const gnomes = (duo ? [0.25, 0.75] : [0.5]).map((f, i) => ({
+        gx: w * f, px: 0, py: 0, x0: duo ? i * 0.5 : 0, x1: duo ? (i + 1) * 0.5 : 1,
+        aim: -Math.PI / 2, aimId: 0, aimed: false, reload: 0, raise: 0, padLit: 0,
+        pad: { x: duo && i === 0 ? S * 0.04 : w - S * 0.04 - padS, y: h - S * 0.04 - padS, s: padS },
+      }));
       // Le gnome en image est plus grand que le gnome dessiné, et tient son arc à bout de bras :
-      // ground : ligne du sol ; G : hauteur du gnome ; (px, py) : point d'où partent les flèches.
-      let ground, G, px, py;
+      // ground : ligne du sol ; G : hauteur d'un gnome.
+      let ground, G;
       function layout() {
-        if (ok(gnomeImg)) {
-          ground = h - S * 0.035;
-          G = S * 0.3;
-          px = gx + HAND[0] * G;
-          py = ground + HAND[1] * G;
-        } else {
-          ground = h - S * 0.07;
-          G = S * 0.24;
-          px = gx;
-          py = ground - G * 0.48;
+        const img = ok(gnomeImg);
+        ground = h - S * (img ? 0.035 : 0.07);
+        G = S * (img ? 0.3 : 0.24);
+        for (const g of gnomes) {
+          g.px = img ? g.gx + HAND[0] * G : g.gx;
+          g.py = img ? ground + HAND[1] * G : ground - G * 0.48;
         }
       }
       layout();
       const yMin = S * 0.1 + R, yMax = Math.min(h * 0.56, h - S * 0.43 - R); // couloir des ballons, au-dessus de l'arc
-      const pad = { x: w - S * 0.27, y: h - S * 0.27, s: S * 0.23 }; // dalle de tir, sans reconnaissance de pose
+      const max = duo ? 11 : MAX;
       const stars = [], tufts = [];
       for (let i = 0; i < 70; i++) stars.push({ x: FLP.rand(w), y: FLP.rand(h * 0.75), r: FLP.rand(0.6, 1.8), ph: FLP.rand(FLP.TAU) });
       for (let i = 0; i < 60; i++) tufts.push({ x: FLP.rand(w), y: FLP.rand(h - S * 0.07, h), s: FLP.rand(0.6, 1.2) });
       const B = [], A = [], P = [], labels = [];
       let score = 0, best = 0, left = ROUND, pause = 0, time = 0, spawnIn = 0;
-      let aim = -Math.PI / 2, aimId = 0, aimed = false, reload = 0, padOn = false, padLit = 0;
-      let raise = 0; // 0 : arc au repos, 1 : arc levé, prêt à tirer
+      let padOn = false;
 
       function spawn() {
         const k = Math.random();
@@ -120,40 +127,45 @@
         return true;
       }
 
-      function fire() {
-        if (reload > 0) return;
-        reload = RELOAD;
-        raise = 1;
-        const c = Math.cos(aim), s = Math.sin(aim), v = S * 1.7, d = ok(gnomeImg) ? S * 0.08 : G * 0.7;
-        A.push({ x: px + c * d, y: py + s * d, vx: c * v, vy: s * v });
+      function fire(g) {
+        if (g.reload > 0) return;
+        g.reload = RELOAD;
+        g.raise = 1;
+        const c = Math.cos(g.aim), s = Math.sin(g.aim), v = S * 1.7, d = ok(gnomeImg) ? S * 0.08 : G * 0.7;
+        A.push({ x: g.px + c * d, y: g.py + s * d, vx: c * v, vy: s * v });
         FLP.sound.play(320, 0.12, 'triangle', 0.1, 2.4);
       }
 
-      // Visée et tir. Avec la reconnaissance de pose : main gauche et main droite de la personne.
+      // Visée et tir du gnome g. Avec la reconnaissance de pose : main gauche et main droite de la personne.
       // Sans elle (ou à la souris) : on vise là où ça bouge, et on tire en bougeant sur la dalle « TIR ».
-      function controls(dt, m) {
+      // En duo, chaque gnome obéit aux mains vues dans sa moitié d'image ; il garde la main gauche qu'il
+      // suit déjà, même si elle passe un instant de l'autre côté.
+      function controls(dt, m, g) {
         let tx = 0, ty = 0, has = false;
-        padOn = !m.limbPose;
+        const mine = (x) => x >= g.x0 && x < g.x1;
         if (m.limbPose) {
           let hand = null, shake = 0;
           for (const t of m.tracked) {
             if (t.side === 0) {
-              if (t.id === aimId || !hand) hand = t; // on reste sur la main déjà suivie
-            } else shake = Math.max(shake, Math.hypot(t.vx * w, t.vy * h) / S);
+              if (t.id === g.aimId) hand = t;
+              else if (!hand && mine(t.x) && !gnomes.some((o) => o !== g && o.aimId === t.id)) hand = t;
+            } else if (mine(t.x)) shake = Math.max(shake, Math.hypot(t.vx * w, t.vy * h) / S);
           }
           if (hand) {
-            aimId = hand.id;
+            g.aimId = hand.id;
             tx = hand.x * w;
             ty = hand.y * h;
             has = true;
           }
-          if (shake > SHAKE) fire();
+          if (shake > SHAKE) fire(g);
         } else {
+          const pad = g.pad;
           let n = 0, onPad = false;
           m.forEachHit((nx, ny) => {
+            if (!mine(nx)) return;
             const x = nx * w, y = ny * h;
-            if (x > pad.x && y > pad.y) onPad = true;
-            else if (x < pad.x - R || y < pad.y - R) {
+            if (x > pad.x && x < pad.x + pad.s && y > pad.y) onPad = true;
+            else if (x < pad.x - R || x > pad.x + pad.s + R || y < pad.y - R) {
               tx += x;
               ty += y;
               n++;
@@ -165,18 +177,18 @@
             has = true;
           }
           if (onPad) {
-            padLit = 0.25;
-            fire();
+            g.padLit = 0.25;
+            fire(g);
           }
         }
-        aimed = has;
+        g.aimed = has;
         if (!has) return;
-        const dx = tx - px, dy = ty - py;
+        const dx = tx - g.px, dy = ty - g.py;
         if (Math.hypot(dx, dy) < S * 0.06) return; // main sur l'épaule du gnome : direction trop incertaine
         let a = Math.atan2(dy, dx);
         if (dy > 0) a = dx < 0 ? -Math.PI + LIM : -LIM;
         a = FLP.clamp(a, -Math.PI + LIM, -LIM);
-        aim += (a - aim) * (1 - Math.exp(-dt * 14));
+        g.aim += (a - g.aim) * (1 - Math.exp(-dt * 14));
       }
 
       function drawBalloon(ctx, b) {
@@ -284,7 +296,8 @@
       }
 
       // Le gnome en image : la pose suit le geste (il lève l'arc quand on vise, lâche la corde au tir).
-      function drawGnomeImage(ctx) {
+      function drawGnomeImage(ctx, g) {
+        const { gx, px, py, aim, reload, raise } = g;
         const t = RELOAD - reload;
         let f = Math.round(raise * 4);
         if (pause > 0) f = 0;
@@ -295,8 +308,9 @@
         if (f === 4) drawArrow(ctx, px + Math.cos(aim) * S * 0.08, py + Math.sin(aim) * S * 0.08, aim);
       }
 
-      function drawGnome(ctx) {
-        if (ok(gnomeImg)) return drawGnomeImage(ctx);
+      function drawGnome(ctx, g) {
+        if (ok(gnomeImg)) return drawGnomeImage(ctx, g);
+        const { gx, px, py, aim, reload } = g;
         const u = G; // unité : la hauteur du gnome
         const Y = (k) => ground - k * u;
         // bottes
@@ -423,15 +437,18 @@
             FLP.sound.play(520, 0.5, 'triangle', 0.2, 0.5);
             return;
           }
-          reload = Math.max(0, reload - dt);
-          padLit = Math.max(0, padLit - dt);
-          controls(dt, m);
-          raise = FLP.clamp(raise + (aimed || reload > 0 ? 5 : -2.5) * dt, 0, 1);
+          padOn = !m.limbPose;
+          for (const g of gnomes) {
+            g.reload = Math.max(0, g.reload - dt);
+            g.padLit = Math.max(0, g.padLit - dt);
+            controls(dt, m, g);
+            g.raise = FLP.clamp(g.raise + (g.aimed || g.reload > 0 ? 5 : -2.5) * dt, 0, 1);
+          }
 
           spawnIn -= dt;
-          if (spawnIn <= 0 && B.length < MAX) {
+          if (spawnIn <= 0 && B.length < max) {
             spawn();
-            spawnIn = FLP.rand(0.3, 0.8);
+            spawnIn = FLP.rand(0.3, 0.8) * (duo ? 0.7 : 1);
           }
           const fast = 1 + 0.6 * (1 - left / ROUND); // les ballons accélèrent un peu au fil de la partie
           for (let i = B.length - 1; i >= 0; i--) {
@@ -510,41 +527,45 @@
           }
 
           if (padOn && pause <= 0) {
-            // dalle de tir, quand la reconnaissance de pose ne commande pas le jeu
-            ctx.fillStyle = padLit > 0 ? 'rgba(255,212,59,0.85)' : 'rgba(255,212,59,0.3)';
-            ctx.strokeStyle = '#ffd43b';
-            ctx.lineWidth = Math.max(2, S * 0.006);
-            ctx.beginPath();
-            ctx.rect(pad.x, pad.y, pad.s, pad.s);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#fff';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.font = `800 ${Math.round(S * 0.06)}px system-ui, sans-serif`;
-            ctx.fillText('TIR', pad.x + pad.s / 2, pad.y + pad.s / 2);
+            // dalles de tir, quand la reconnaissance de pose ne commande pas le jeu
+            for (const { pad, padLit } of gnomes) {
+              ctx.fillStyle = padLit > 0 ? 'rgba(255,212,59,0.85)' : 'rgba(255,212,59,0.3)';
+              ctx.strokeStyle = '#ffd43b';
+              ctx.lineWidth = Math.max(2, S * 0.006);
+              ctx.beginPath();
+              ctx.rect(pad.x, pad.y, pad.s, pad.s);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#fff';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.font = `800 ${Math.round(S * 0.06)}px system-ui, sans-serif`;
+              ctx.fillText('TIR', pad.x + pad.s / 2, pad.y + pad.s / 2);
+            }
           }
 
           for (const b of B) drawBalloon(ctx, b);
 
           if (pause <= 0) {
-            // ligne de visée en pointillés (plus discrète quand aucune main ne vise)
-            const c = Math.cos(aim), s = Math.sin(aim);
+            // lignes de visée en pointillés (plus discrètes quand aucune main ne vise)
             const d0 = ok(gnomeImg) ? S * 0.1 : G * 0.85;
-            ctx.strokeStyle = `rgba(255,255,255,${aimed ? 0.8 : 0.3})`;
             ctx.lineWidth = Math.max(2, S * 0.005);
             ctx.shadowColor = 'rgba(0,0,0,0.6)';
             ctx.shadowBlur = S * 0.006;
             ctx.setLineDash([S * 0.012, S * 0.02]);
-            ctx.beginPath();
-            ctx.moveTo(px + c * d0, py + s * d0);
-            ctx.lineTo(px + c * S * 0.55, py + s * S * 0.55);
-            ctx.stroke();
+            for (const g of gnomes) {
+              const c = Math.cos(g.aim), s = Math.sin(g.aim);
+              ctx.strokeStyle = `rgba(255,255,255,${g.aimed ? 0.8 : 0.3})`;
+              ctx.beginPath();
+              ctx.moveTo(g.px + c * d0, g.py + s * d0);
+              ctx.lineTo(g.px + c * S * 0.55, g.py + s * S * 0.55);
+              ctx.stroke();
+            }
             ctx.setLineDash([]);
             ctx.shadowBlur = 0;
           }
           for (const a of A) drawArrow(ctx, a.x, a.y, Math.atan2(a.vy, a.vx));
-          drawGnome(ctx);
+          for (const g of gnomes) drawGnome(ctx, g);
 
           for (const p of P) {
             ctx.globalAlpha = Math.max(0, p.life);
@@ -587,4 +608,6 @@
       };
     },
   });
+  FLP.register(game(false));
+  FLP.register(game(true));
 })();

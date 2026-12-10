@@ -54,7 +54,7 @@ La souris et le tactile simulent un mouvement : pratique pour tester sans camér
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
 Briques de lumière, Le chat et le sapin, La hotte du Père Noël,
-Patinoire (sol et mur), Le gnome et les ballons (mur uniquement), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre (sol uniquement).
+Patinoire (sol et mur), Le gnome et les ballons, Les gnomes et les ballons en duo (mur uniquement), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre (sol uniquement).
 
 ## Sol ou mur
 
@@ -256,6 +256,13 @@ sont là dès le début :
 La partie dure 1 minute ; les ballons vont un peu plus vite vers la fin. Un ballon que personne ne perce
 finit par s'envoler, et un autre le remplace. Le score et le record s'affichent à la fin, puis une nouvelle
 partie démarre.
+
+**En duo** (« Les gnomes et les ballons (duo) » dans le menu), deux joueurs font équipe, chacun avec son
+gnome : l'un au milieu de la moitié gauche de l'image, l'autre au milieu de la moitié droite. Chaque gnome
+obéit aux mains vues dans sa moitié, mais tire sur toute l'image, et les deux marquent pour le même score.
+Un gnome garde la main gauche qu'il suit, même si elle passe un instant de l'autre côté. Il y a un peu
+plus de ballons (11 au lieu de 8). Sans la reconnaissance de pose, chaque joueur a sa dalle « TIR », dans
+le coin de son côté.
 
 Le gnome est vu de dos, comme le joueur face au mur : il tient son arc de la main gauche et lâche la corde
 de la main droite. Il lève l'arc dès qu'une main gauche vise, et le repose quand plus personne ne vise. Les
