@@ -266,7 +266,7 @@ le coin de son côté.
 
 Le gnome est vu de dos, comme le joueur face au mur. Il lève l'arc dès qu'une main gauche vise, se tourne
 du côté où l'on vise (vers le haut à gauche, droit vers le haut, ou vers le haut à droite), lâche la corde
-au tir, et repose l'arc quand plus personne ne vise. Ses poses s'enchaînent en fondu, pour un geste continu.
+au tir, et repose l'arc quand plus personne ne vise. Ses poses s'enchaînent par un fondu très bref.
 Les flèches partent de la main qui tient l'arc : on ne voit une flèche qu'à partir du tir, à mesure
 qu'elle quitte l'arc.
 

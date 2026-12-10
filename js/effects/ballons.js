@@ -59,9 +59,10 @@
     sh.img.src = sh.src;
   }
   const TURN_IN = 0.35, TURN_OUT = 0.2; // écart à la verticale (radians) pour se tourner de côté, puis pour revenir
-  // Les poses s'enchaînent en fondu, pour un geste continu malgré le petit nombre de dessins.
+  // Les poses s'enchaînent par un fondu très bref, pour adoucir le passage d'un dessin au suivant.
   const RAISE = 0.3, LOWER = 0.5; // durée (s) pour lever l'arc, puis pour le reposer
   const TURN = 0.2; // durée (s) du fondu quand le gnome se tourne
+  const FADE = 0.3; // part de chaque passage d'une pose à la suivante où les deux dessins se mêlent
   // Le tir, en secondes depuis le lâcher : la corde part (poses 4 à 5, puis 5 à 6), le gnome garde la pose,
   // puis reprend une flèche (pose 6 à 4). Le tout dure RELOAD.
   const SHOT = [0.08, 0.2, 0.27];
@@ -373,7 +374,10 @@
 
       // Fondu entre deux dessins : au milieu, les deux sont opaques. Le corps, commun aux deux, reste
       // donc plein d'un bout à l'autre ; seuls les bras et l'arc s'effacent et apparaissent.
+      // Le fondu est resserré autour du milieu (FADE) : le reste du temps, un seul dessin est affiché, net.
+      // Étalé sur toute la durée, il laisserait voir deux arcs et deux bras à la fois, comme une rémanence.
       function blend(ctx, g, rowA, fA, rowB, fB, t) {
+        t = FLP.clamp((t - 0.5) / FADE + 0.5, 0, 1);
         if (t < 1) sprite(ctx, g, rowA, fA, Math.min(1, 2 - 2 * t));
         if (t > 0) sprite(ctx, g, rowB, fB, Math.min(1, 2 * t));
       }
