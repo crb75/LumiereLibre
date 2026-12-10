@@ -33,6 +33,8 @@ Au premier lancement, Android demande l'accès à la caméra.
 - La touche **Retour** d'Android remplace `Échap` : elle ouvre ou ferme le menu, ou ferme les réglages.
   Deux appuis rapprochés quittent l'application.
 - Sur un écran tactile, un appui fait apparaître les boutons Menu et Réglages pendant un effet.
+- Un quatrième bouton, **● Visée**, s'ajoute à côté d'eux : il remplace la touche `P` et affiche ou cache le
+  point rouge de visée sur chaque main ou pied suivi. Il est rouge quand les points sont affichés.
 - Avec un clavier branché, les raccourcis du projet fonctionnent, sauf `F` (plein écran, inutile ici) et
   `J` (enregistrement du journal de pose, impossible dans l'application).
 - La caméra est celle de l'appareil, ou une webcam USB si l'appareil et sa version d'Android les gèrent ;

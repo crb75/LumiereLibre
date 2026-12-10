@@ -56,8 +56,23 @@ public class MainActivity extends Activity {
 
     // Ce que la page ne peut pas savoir : sur un écran tactile, il n'y a pas de souris pour faire
     // apparaître les boutons (menu, réglages) pendant un effet. Un appui les montre.
+    // Et il n'y a pas de clavier : un quatrième bouton, à côté des trois de la page, remplace la touche P
+    // (point rouge de visée sur chaque main ou pied suivi). Il est rouge quand les points sont affichés.
     private static final String ON_LOAD =
-        "window.addEventListener('pointerdown',function(){window.dispatchEvent(new Event('mousemove'));});";
+        "(function(){"
+        + "if(document.getElementById('hudAim'))return;"
+        + "window.addEventListener('pointerdown',function(){window.dispatchEvent(new Event('mousemove'));});"
+        + "var hud=document.getElementById('hud'),chk=document.getElementById('chkAim');"
+        + "if(!hud||!chk)return;"
+        + "var b=document.createElement('button');"
+        + "b.id='hudAim';b.className='btn small';b.textContent='\u25CF Vis\u00e9e';"
+        + "b.setAttribute('aria-label','Afficher le point rouge de vis\u00e9e');"
+        + "function show(){b.style.color=chk.checked?'#ff4040':'';}"
+        + "b.addEventListener('click',function(){"
+        + "window.dispatchEvent(new KeyboardEvent('keydown',{key:'p'}));show();});"
+        + "chk.addEventListener('change',show);"
+        + "hud.appendChild(b);show();"
+        + "})();";
     // La touche Retour d'Android joue le rôle de la touche Échap.
     private static final String ESCAPE =
         "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));";

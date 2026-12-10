@@ -14,6 +14,22 @@ bibliothèque utilisée (reconnaissance de pose) est fournie dans le dossier `ve
 Il faut passer par `localhost` (ou https) : les navigateurs refusent la caméra sur une page ouverte en `file://`.
 Chrome ou Edge recommandés.
 
+## Android
+
+Le dossier `apk/` contient `lumierelibre.apk` : tout le projet dans une application Android, pour une
+tablette, un téléphone, un boîtier TV ou un vidéoprojecteur sous Android 7 ou plus récent. L'application
+affiche la même page en plein écran, sans serveur ni connexion.
+
+- **Installer** : copiez `apk/lumierelibre.apk` sur l'appareil et ouvrez-le, en autorisant l'installation
+  d'applications de source inconnue ; ou, par USB, `adb install -r apk/lumierelibre.apk`. Au premier
+  lancement, Android demande l'accès à la caméra.
+- **Utiliser** : la touche **Retour** remplace `Échap` (menu, réglages), et deux appuis rapprochés quittent
+  l'application. Sur un écran tactile, un appui fait apparaître les boutons Menu et Réglages pendant un effet.
+- **Refabriquer l'APK** après une modification du projet : `apk/build.sh --sync`.
+
+La caméra est celle de l'appareil, ou une webcam USB si l'appareil la gère. La reconnaissance de pose
+demande un appareil assez puissant. Les détails sont dans [`apk/README.md`](apk/README.md).
+
 ## Installation matérielle
 
 1. Branchez le vidéoprojecteur et pointez-le vers le sol ou le mur.
