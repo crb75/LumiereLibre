@@ -1,4 +1,4 @@
-// Le gnome et les ballons : des ballons volent en haut de l'image, un gnome de jardin les perce à l'arc.
+// Le gnome et les ballons : des ballons volent en haut de l'image, un gnome de jardin, vu de dos, les perce à l'arc.
 // On vise avec la main gauche (la flèche part du gnome vers cette main) et on tire en remuant la main droite.
 // Un ballon noir doit être percé deux fois (il devient gris), un ballon arc-en-ciel fait perdre un point.
 (function () {
@@ -27,6 +27,26 @@
   const sheet = new Image();
   sheet.src = 'img/ballons.png';
 
+  // Le gnome, vu de dos comme le joueur : sept poses côte à côte dans img/gnome.png (fond transparent).
+  // 0 : au repos, l'arc le long du corps ; 1 à 4 : il lève l'arc et bande la corde ; 5 et 6 : il lâche la corde.
+  // Pour chaque pose : première colonne, largeur, et colonne du milieu des bottes. Les bottes reposent sur la
+  // ligne GNOME_FEET, le bonnet culmine GNOME_H plus haut ; HAND : la main qui tient l'arc levé, par rapport
+  // aux bottes, en hauteurs de gnome. Si l'image ne se charge pas, le jeu dessine son propre gnome, de face.
+  const GNOME = [[48, 253, 189], [350, 240, 490.5], [658, 250, 790.5], [968, 227, 1084], [1278, 223, 1380.5], [1563, 243, 1679.5], [1866, 270, 1975.5]];
+  const GNOME_TOP = 70, GNOME_FEET = 677, GNOME_H = 465, HAND = [-0.17, -0.9];
+  const gnomeImg = new Image();
+  gnomeImg.src = 'img/gnome.png';
+  // La flèche (img/fleche.png, fond transparent), pointe en haut : colonne, ligne, largeur, hauteur.
+  const ARROW = [243, 55, 237, 2041];
+  const arrowImg = new Image();
+  arrowImg.src = 'img/fleche.png';
+  // Le décor (img/paysage.jpg), un pré sous un grand ciel bleu, un peu assombri (DIM, de 0 à 1) pour que la
+  // caméra distingue mieux les joueurs. Sans l'image, le jeu garde son ciel de nuit.
+  const DIM = 0.25;
+  const bgImg = new Image();
+  bgImg.src = 'img/paysage.jpg';
+  const ok = (img) => img.complete && img.naturalWidth > 0;
+
   FLP.register({
     id: 'ballons',
     name: 'Le gnome et les ballons',
@@ -38,17 +58,33 @@
     create(w, h) {
       const S = Math.min(w, h);
       const R = S * 0.055; // rayon d'un ballon
-      const ground = h - S * 0.07; // ligne du sol
-      const G = S * 0.24; // hauteur du gnome
-      const gx = w / 2, px = gx, py = ground - G * 0.48; // le gnome, et l'épaule qui porte l'arc
-      const yMin = S * 0.1 + R, yMax = Math.min(h * 0.56, py - G * 0.75); // couloir des ballons
+      const gx = w / 2;
+      // Le gnome en image est plus grand que le gnome dessiné, et tient son arc à bout de bras :
+      // ground : ligne du sol ; G : hauteur du gnome ; (px, py) : point d'où partent les flèches.
+      let ground, G, px, py;
+      function layout() {
+        if (ok(gnomeImg)) {
+          ground = h - S * 0.035;
+          G = S * 0.3;
+          px = gx + HAND[0] * G;
+          py = ground + HAND[1] * G;
+        } else {
+          ground = h - S * 0.07;
+          G = S * 0.24;
+          px = gx;
+          py = ground - G * 0.48;
+        }
+      }
+      layout();
+      const yMin = S * 0.1 + R, yMax = Math.min(h * 0.56, h - S * 0.43 - R); // couloir des ballons, au-dessus de l'arc
       const pad = { x: w - S * 0.27, y: h - S * 0.27, s: S * 0.23 }; // dalle de tir, sans reconnaissance de pose
       const stars = [], tufts = [];
-      for (let i = 0; i < 70; i++) stars.push({ x: FLP.rand(w), y: FLP.rand(ground * 0.8), r: FLP.rand(0.6, 1.8), ph: FLP.rand(FLP.TAU) });
-      for (let i = 0; i < 60; i++) tufts.push({ x: FLP.rand(w), y: FLP.rand(ground, h), s: FLP.rand(0.6, 1.2) });
+      for (let i = 0; i < 70; i++) stars.push({ x: FLP.rand(w), y: FLP.rand(h * 0.75), r: FLP.rand(0.6, 1.8), ph: FLP.rand(FLP.TAU) });
+      for (let i = 0; i < 60; i++) tufts.push({ x: FLP.rand(w), y: FLP.rand(h - S * 0.07, h), s: FLP.rand(0.6, 1.2) });
       const B = [], A = [], P = [], labels = [];
       let score = 0, best = 0, left = ROUND, pause = 0, time = 0, spawnIn = 0;
       let aim = -Math.PI / 2, aimId = 0, aimed = false, reload = 0, padOn = false, padLit = 0;
+      let raise = 0; // 0 : arc au repos, 1 : arc levé, prêt à tirer
 
       function spawn() {
         const k = Math.random();
@@ -87,8 +123,9 @@
       function fire() {
         if (reload > 0) return;
         reload = RELOAD;
-        const c = Math.cos(aim), s = Math.sin(aim), v = S * 1.7;
-        A.push({ x: px + c * G * 0.7, y: py + s * G * 0.7, vx: c * v, vy: s * v });
+        raise = 1;
+        const c = Math.cos(aim), s = Math.sin(aim), v = S * 1.7, d = ok(gnomeImg) ? S * 0.08 : G * 0.7;
+        A.push({ x: px + c * d, y: py + s * d, vx: c * v, vy: s * v });
         FLP.sound.play(320, 0.12, 'triangle', 0.1, 2.4);
       }
 
@@ -145,8 +182,8 @@
       function drawBalloon(ctx, b) {
         if (sheet.complete && sheet.naturalWidth) {
           const [sx, sw] = SHEET[b.kind], k = R / BODY_R;
-          if (b.kind === 'noir') {
-            // projeté, le noir ne se voit pas : un halo clair le détache du ciel
+          if (b.kind === 'noir' && !ok(bgImg)) {
+            // projeté sur un ciel sombre, le noir ne se voit pas : un halo clair l'en détache
             ctx.shadowColor = 'rgba(255,255,255,0.9)';
             ctx.shadowBlur = R * 0.35;
           }
@@ -210,9 +247,16 @@
 
       // flèche dont la pointe est en (x, y), dirigée selon l'angle a
       function drawArrow(ctx, x, y, a) {
-        const L = S * 0.075;
         ctx.save();
         ctx.translate(x, y);
+        if (ok(arrowImg)) {
+          const L = S * 0.13, aw = (L * ARROW[2]) / ARROW[3];
+          ctx.rotate(a + Math.PI / 2); // l'image a la pointe en haut
+          ctx.drawImage(arrowImg, ARROW[0], ARROW[1], ARROW[2], ARROW[3], -aw / 2, 0, aw, L);
+          ctx.restore();
+          return;
+        }
+        const L = S * 0.075;
         ctx.rotate(a);
         ctx.strokeStyle = '#e8c58a';
         ctx.lineWidth = Math.max(2, S * 0.006);
@@ -239,7 +283,20 @@
         ctx.restore();
       }
 
+      // Le gnome en image : la pose suit le geste (il lève l'arc quand on vise, lâche la corde au tir).
+      function drawGnomeImage(ctx) {
+        const t = RELOAD - reload;
+        let f = Math.round(raise * 4);
+        if (pause > 0) f = 0;
+        else if (reload > 0) f = t < 0.1 ? 5 : t < 0.25 ? 6 : t < 0.35 ? 3 : 4;
+        const [sx, sw, cx] = GNOME[f], k = G / GNOME_H, sh = GNOME_FEET - GNOME_TOP + 3;
+        ctx.drawImage(gnomeImg, sx, GNOME_TOP, sw, sh, gx - (cx - sx) * k, ground - (GNOME_FEET - GNOME_TOP) * k, sw * k, sh * k);
+        // la flèche encochée, tournée vers la visée
+        if (f === 4) drawArrow(ctx, px + Math.cos(aim) * S * 0.08, py + Math.sin(aim) * S * 0.08, aim);
+      }
+
       function drawGnome(ctx) {
+        if (ok(gnomeImg)) return drawGnomeImage(ctx);
         const u = G; // unité : la hauteur du gnome
         const Y = (k) => ground - k * u;
         // bottes
@@ -335,6 +392,7 @@
       return {
         update(dt, m) {
           time += dt;
+          layout();
           for (let i = P.length - 1; i >= 0; i--) {
             const p = P[i];
             p.life -= dt * 1.5;
@@ -368,6 +426,7 @@
           reload = Math.max(0, reload - dt);
           padLit = Math.max(0, padLit - dt);
           controls(dt, m);
+          raise = FLP.clamp(raise + (aimed || reload > 0 ? 5 : -2.5) * dt, 0, 1);
 
           spawnIn -= dt;
           if (spawnIn <= 0 && B.length < MAX) {
@@ -415,30 +474,40 @@
           }
         },
         draw(ctx) {
-          const bg = ctx.createLinearGradient(0, 0, 0, ground);
-          bg.addColorStop(0, '#111a3d');
-          bg.addColorStop(1, '#2b3f7a');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, w, h);
-          for (const s of stars) {
-            ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.25 * Math.sin(time * 1.5 + s.ph)})`;
-            ctx.fillRect(s.x, s.y, s.r, s.r);
+          layout();
+          if (ok(bgImg)) {
+            // le paysage couvre toute l'image, calé en bas : c'est le ciel qui est rogné s'il le faut
+            const k = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
+            const bw = bgImg.naturalWidth * k, bh = bgImg.naturalHeight * k;
+            ctx.drawImage(bgImg, (w - bw) / 2, h - bh, bw, bh);
+            ctx.fillStyle = `rgba(0,0,0,${DIM})`;
+            ctx.fillRect(0, 0, w, h);
+          } else {
+            const bg = ctx.createLinearGradient(0, 0, 0, ground);
+            bg.addColorStop(0, '#111a3d');
+            bg.addColorStop(1, '#2b3f7a');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, w, h);
+            for (const s of stars) {
+              ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.25 * Math.sin(time * 1.5 + s.ph)})`;
+              ctx.fillRect(s.x, s.y, s.r, s.r);
+            }
+            ctx.fillStyle = '#1e5a26';
+            ctx.fillRect(0, ground, w, h - ground);
+            ctx.strokeStyle = '#3f8f3a';
+            ctx.lineWidth = Math.max(1, S * 0.004);
+            ctx.beginPath();
+            for (const t of tufts) {
+              const k = S * 0.018 * t.s;
+              ctx.moveTo(t.x - k * 0.5, t.y);
+              ctx.lineTo(t.x - k * 0.8, t.y - k);
+              ctx.moveTo(t.x, t.y);
+              ctx.lineTo(t.x, t.y - k * 1.3);
+              ctx.moveTo(t.x + k * 0.5, t.y);
+              ctx.lineTo(t.x + k * 0.8, t.y - k);
+            }
+            ctx.stroke();
           }
-          ctx.fillStyle = '#1e5a26';
-          ctx.fillRect(0, ground, w, h - ground);
-          ctx.strokeStyle = '#3f8f3a';
-          ctx.lineWidth = Math.max(1, S * 0.004);
-          ctx.beginPath();
-          for (const t of tufts) {
-            const k = S * 0.018 * t.s;
-            ctx.moveTo(t.x - k * 0.5, t.y);
-            ctx.lineTo(t.x - k * 0.8, t.y - k);
-            ctx.moveTo(t.x, t.y);
-            ctx.lineTo(t.x, t.y - k * 1.3);
-            ctx.moveTo(t.x + k * 0.5, t.y);
-            ctx.lineTo(t.x + k * 0.8, t.y - k);
-          }
-          ctx.stroke();
 
           if (padOn && pause <= 0) {
             // dalle de tir, quand la reconnaissance de pose ne commande pas le jeu
@@ -461,14 +530,18 @@
           if (pause <= 0) {
             // ligne de visée en pointillés (plus discrète quand aucune main ne vise)
             const c = Math.cos(aim), s = Math.sin(aim);
-            ctx.strokeStyle = `rgba(255,255,255,${aimed ? 0.55 : 0.2})`;
-            ctx.lineWidth = Math.max(2, S * 0.004);
+            const d0 = ok(gnomeImg) ? S * 0.1 : G * 0.85;
+            ctx.strokeStyle = `rgba(255,255,255,${aimed ? 0.8 : 0.3})`;
+            ctx.lineWidth = Math.max(2, S * 0.005);
+            ctx.shadowColor = 'rgba(0,0,0,0.6)';
+            ctx.shadowBlur = S * 0.006;
             ctx.setLineDash([S * 0.012, S * 0.02]);
             ctx.beginPath();
-            ctx.moveTo(px + c * G * 0.85, py + s * G * 0.85);
+            ctx.moveTo(px + c * d0, py + s * d0);
             ctx.lineTo(px + c * S * 0.55, py + s * S * 0.55);
             ctx.stroke();
             ctx.setLineDash([]);
+            ctx.shadowBlur = 0;
           }
           for (const a of A) drawArrow(ctx, a.x, a.y, Math.atan2(a.vy, a.vx));
           drawGnome(ctx);
@@ -483,6 +556,8 @@
             ctx.restore();
           }
           ctx.globalAlpha = 1;
+          ctx.shadowColor = 'rgba(0,0,0,0.7)'; // les textes restent lisibles sur le ciel clair
+          ctx.shadowBlur = S * 0.012;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.font = `800 ${Math.round(S * 0.055)}px system-ui, sans-serif`;
@@ -507,6 +582,7 @@
             ctx.fillStyle = left < 10 ? '#ff8787' : 'rgba(255,255,255,0.9)';
             ctx.fillText(`${Math.ceil(left)} s`, w - S * 0.04, S * 0.03);
           }
+          ctx.shadowBlur = 0;
         },
       };
     },

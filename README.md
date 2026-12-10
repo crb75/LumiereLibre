@@ -240,7 +240,8 @@ tombe pour un mouvement : baissez alors la sensibilité.
 Des ballons rouges, bleus, verts, jaunes, noirs et arc-en-ciel volent au hasard dans le haut de l'image.
 Au sol, un gnome de jardin essaie de les percer avec son arc. Le jeu se joue au mur, avec les deux mains :
 
-- la **main gauche vise** : l'arc se tourne vers elle, et une ligne en pointillés montre où partira la flèche ;
+- la **main gauche vise** : la flèche part de l'arc du gnome vers cette main, et une ligne en pointillés
+  montre sa trajectoire ;
 - la **main droite tire** : il suffit de la remuer. Le gnome décoche une flèche, puis en reprend une
   (deux flèches par seconde au plus).
 
@@ -256,8 +257,13 @@ La partie dure 1 minute ; les ballons vont un peu plus vite vers la fin. Un ball
 finit par s'envoler, et un autre le remplace. Le score et le record s'affichent à la fin, puis une nouvelle
 partie démarre.
 
-Les ballons viennent de la planche `img/ballons.png` (sept ballons sur fond transparent) ; si elle manque,
-le jeu les dessine lui-même, comme il dessine le gnome.
+Le gnome est vu de dos, comme le joueur face au mur : il tient son arc de la main gauche et lâche la corde
+de la main droite. Il lève l'arc dès qu'une main gauche vise, et le repose quand plus personne ne vise. Les
+flèches partent de la main qui tient l'arc.
+
+Les ballons (`img/ballons.png`, sept ballons), le gnome (`img/gnome.png`, sept poses, de l'arc au repos au
+lâcher de la corde) et la flèche (`img/fleche.png`) sont des images sur fond transparent ; le décor est le
+pré de `img/paysage.jpg`, un peu assombri. Si elles manquent, le jeu les dessine lui-même, sous un ciel de nuit.
 
 Ce jeu a besoin de la reconnaissance de pose : c'est elle qui distingue la main gauche de la main droite
 (celles du joueur, qu'il soit vu de face ou de dos). S'il y a plusieurs joueurs, le gnome suit la première
