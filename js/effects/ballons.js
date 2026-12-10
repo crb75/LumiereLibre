@@ -59,6 +59,13 @@
     sh.img.src = sh.src;
   }
   const TURN_IN = 0.35, TURN_OUT = 0.2; // écart à la verticale (radians) pour se tourner de côté, puis pour revenir
+  // Les poses s'enchaînent en fondu, pour un geste continu malgré le petit nombre de dessins.
+  const RAISE = 0.3, LOWER = 0.5; // durée (s) pour lever l'arc, puis pour le reposer
+  const TURN = 0.2; // durée (s) du fondu quand le gnome se tourne
+  // Le tir, en secondes depuis le lâcher : la corde part (poses 4 à 5, puis 5 à 6), le gnome garde la pose,
+  // puis reprend une flèche (pose 6 à 4). Le tout dure RELOAD.
+  const SHOT = [0.08, 0.2, 0.27];
+  const smooth = (t) => t * t * (3 - 2 * t);
   // La flèche (img/fleche.png, fond transparent), pointe en haut : colonne, ligne, largeur, hauteur.
   const ARROW = [243, 55, 237, 2041];
   const arrowImg = new Image();
@@ -87,11 +94,12 @@
       const R = S * 0.055; // rayon d'un ballon
       // Les gnomes. gx : position ; (px, py) : point d'où partent ses flèches ; x0, x1 : la part de l'image
       // (0..1) où se tient son joueur ; aim : angle de visée ; aimId : la main gauche qu'il suit ;
-      // raise : 0, arc au repos, à 1, arc levé ; dir : 0, 1, 2, il tire à gauche, droit, à droite ; pad : sa dalle de tir, sans reconnaissance de pose.
+      // raise : 0, arc au repos, à 1, arc levé ; dir : 0, 1, 2, il tire à gauche, droit, à droite (from : d'où il
+      // se tourne, turn : avancement de 0 à 1) ; pad : sa dalle de tir, sans reconnaissance de pose.
       const padS = S * 0.23;
       const gnomes = (duo ? [0.25, 0.75] : [0.5]).map((f, i) => ({
         gx: w * f, px: 0, py: 0, x0: duo ? i * 0.5 : 0, x1: duo ? (i + 1) * 0.5 : 1,
-        aim: -Math.PI / 2, aimId: 0, aimed: false, reload: 0, raise: 0, padLit: 0, dir: 1, sheet: SHEETS[i],
+        aim: -Math.PI / 2, aimId: 0, aimed: false, reload: 0, raise: 0, padLit: 0, dir: 1, from: 1, turn: 1, sheet: SHEETS[i],
         pad: { x: duo && i === 0 ? S * 0.04 : w - S * 0.04 - padS, y: h - S * 0.04 - padS, s: padS },
       }));
       // Le gnome en image est plus grand que le gnome dessiné, et tient son arc à bout de bras :
@@ -104,11 +112,16 @@
         for (const g of gnomes) {
           // le gnome se tourne du côté où il vise, et revient de face un peu plus tard, pour ne pas hésiter
           const d = g.aim + Math.PI / 2;
-          if (Math.abs(d) > TURN_IN) g.dir = d < 0 ? 0 : 2;
-          else if (Math.abs(d) < TURN_OUT) g.dir = 1;
-          const hand = g.sheet.hand[g.dir];
-          g.px = img ? g.gx + hand[0] * G : g.gx;
-          g.py = img ? ground + hand[1] * G : ground - G * 0.48;
+          const dir = Math.abs(d) > TURN_IN ? (d < 0 ? 0 : 2) : Math.abs(d) < TURN_OUT ? 1 : g.dir;
+          if (dir !== g.dir && g.turn >= 1) {
+            g.from = g.dir;
+            g.dir = dir;
+            g.turn = 0;
+          }
+          // la main qui tient l'arc glisse d'une pose à l'autre : le départ des flèches ne saute pas
+          const a = g.sheet.hand[g.from], b = g.sheet.hand[g.dir], e = smooth(g.turn);
+          g.px = img ? g.gx + (a[0] + (b[0] - a[0]) * e) * G : g.gx;
+          g.py = img ? ground + (a[1] + (b[1] - a[1]) * e) * G : ground - G * 0.48;
         }
       }
       layout();
@@ -120,6 +133,7 @@
       const B = [], A = [], P = [], labels = [];
       let score = 0, best = 0, left = ROUND, pause = 0, time = 0, spawnIn = 0;
       let padOn = false;
+      let backdrop = null; // le décor, préparé une fois à la taille de l'image
 
       function spawn() {
         const k = Math.random();
@@ -159,8 +173,10 @@
         if (g.reload > 0) return;
         g.reload = RELOAD;
         g.raise = 1;
-        const c = Math.cos(g.aim), s = Math.sin(g.aim), v = S * 1.7, d = img ? S * 0.06 : G * 0.7;
-        A.push({ x: g.px + c * d, y: g.py + s * d, vx: c * v, vy: s * v });
+        // la flèche naît à l'arc (ox, oy), pointe la première : on ne la voit qu'à mesure qu'elle le quitte
+        const c = Math.cos(g.aim), s = Math.sin(g.aim), v = S * 1.7, d = img ? 0 : G * 0.6;
+        const ox = g.px + c * d, oy = g.py + s * d;
+        A.push({ x: ox, y: oy, ox, oy, vx: c * v, vy: s * v });
         FLP.sound.play(320, 0.12, 'triangle', 0.1, 2.4);
       }
 
@@ -323,29 +339,53 @@
         ctx.restore();
       }
 
-      // Le gnome en image : la pose suit le geste (il lève l'arc quand on vise, lâche la corde au tir).
-      function drawGnomeImage(ctx, g) {
-        const { gx, px, py, aim, reload, sheet } = g;
-        const t = RELOAD - reload;
-        let f = Math.round(g.raise * 4);
-        if (pause > 0) f = 0;
-        else if (reload > 0) f = t < 0.1 ? 5 : t < 0.25 ? 6 : t < 0.35 ? 3 : 4;
-        // La flèche encochée, tournée vers la visée. Elle est dessinée avant le gnome, donc derrière l'arc,
-        // et seulement au-delà de la main qui le tient : on ne voit que ce qui en dépasse.
-        if (f === 4) {
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(aim);
-          ctx.beginPath();
-          ctx.rect(0, -S, S, 2 * S);
-          ctx.clip();
-          ctx.rotate(-aim);
-          ctx.translate(-px, -py);
-          drawArrow(ctx, px + Math.cos(aim) * S * 0.06, py + Math.sin(aim) * S * 0.06, aim);
-          ctx.restore();
+      // Pose du gnome g : deux dessins de sa planche et le dosage du second (0 à 1), rangés dans out.
+      const mixed = [0, 0, 0];
+      function pose(g, out) {
+        const t = RELOAD - g.reload;
+        if (g.reload <= 0) {
+          const v = g.raise * 4, a = Math.min(3, Math.floor(v));
+          out[0] = a;
+          out[1] = a + 1;
+          out[2] = v - a;
+        } else if (t < SHOT[0]) {
+          out[0] = 4;
+          out[1] = 5;
+          out[2] = t / SHOT[0];
+        } else if (t < SHOT[1]) {
+          out[0] = 5;
+          out[1] = 6;
+          out[2] = (t - SHOT[0]) / (SHOT[1] - SHOT[0]);
+        } else {
+          out[0] = 6;
+          out[1] = 4;
+          out[2] = Math.max(0, (t - SHOT[2]) / (RELOAD - SHOT[2]));
         }
-        const [sx, sy, sw, sh, cx] = sheet.rows[g.dir][f], k = G / sheet.H;
-        ctx.drawImage(sheet.img, sx, sy, sw, sh, gx - (cx - sx) * k, ground - sh * k, sw * k, sh * k);
+        return out;
+      }
+
+      function sprite(ctx, g, row, f, alpha) {
+        const [sx, sy, sw, sh, cx] = g.sheet.rows[row][f], k = G / g.sheet.H;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(g.sheet.img, sx, sy, sw, sh, g.gx - (cx - sx) * k, ground - sh * k, sw * k, sh * k);
+        ctx.globalAlpha = 1;
+      }
+
+      // Fondu entre deux dessins : au milieu, les deux sont opaques. Le corps, commun aux deux, reste
+      // donc plein d'un bout à l'autre ; seuls les bras et l'arc s'effacent et apparaissent.
+      function blend(ctx, g, rowA, fA, rowB, fB, t) {
+        if (t < 1) sprite(ctx, g, rowA, fA, Math.min(1, 2 - 2 * t));
+        if (t > 0) sprite(ctx, g, rowB, fB, Math.min(1, 2 * t));
+      }
+
+      // Le gnome en image : la pose suit le geste (il lève l'arc quand on vise, lâche la corde au tir,
+      // se tourne du côté où il tire).
+      function drawGnomeImage(ctx, g) {
+        const [a, b, mix] = pose(g, mixed);
+        if (g.turn < 1) {
+          const f = mix < 0.5 ? a : b;
+          blend(ctx, g, g.from, f, g.dir, f, smooth(g.turn));
+        } else blend(ctx, g, g.dir, a, g.dir, b, smooth(mix));
       }
 
       function drawGnome(ctx, g) {
@@ -437,10 +477,6 @@
         ctx.arc(grip - u * 0.01, 0, u * 0.04, 0, FLP.TAU);
         ctx.fill();
         ctx.restore();
-        if (ready > 0.35) {
-          const d = nock + S * 0.075;
-          drawArrow(ctx, px + Math.cos(aim) * d, py + Math.sin(aim) * d, aim);
-        }
       }
 
       return {
@@ -459,6 +495,12 @@
             labels[i].life -= dt;
             labels[i].y -= S * 0.08 * dt;
             if (labels[i].life <= 0) labels.splice(i, 1);
+          }
+          for (const g of gnomes) {
+            g.reload = Math.max(0, g.reload - dt);
+            g.turn = Math.min(1, g.turn + dt / TURN);
+            const up = pause <= 0 && (g.aimed || g.reload > 0);
+            g.raise = FLP.clamp(g.raise + (up ? dt / RAISE : -dt / LOWER), 0, 1);
           }
           if (pause > 0) {
             pause -= dt;
@@ -479,10 +521,8 @@
           }
           padOn = !m.limbPose;
           for (const g of gnomes) {
-            g.reload = Math.max(0, g.reload - dt);
             g.padLit = Math.max(0, g.padLit - dt);
             controls(dt, m, g);
-            g.raise = FLP.clamp(g.raise + (g.aimed || g.reload > 0 ? 5 : -2.5) * dt, 0, 1);
           }
 
           spawnIn -= dt;
@@ -534,11 +574,19 @@
           layout();
           if (ok(bgImg)) {
             // le paysage couvre toute l'image, calé en bas : c'est le ciel qui est rogné s'il le faut
-            const k = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
-            const bw = bgImg.naturalWidth * k, bh = bgImg.naturalHeight * k;
-            ctx.drawImage(bgImg, (w - bw) / 2, h - bh, bw, bh);
-            ctx.fillStyle = `rgba(0,0,0,${DIM})`;
-            ctx.fillRect(0, 0, w, h);
+            // Il est mis à l'échelle et assombri une seule fois : à chaque image, il n'y a plus qu'à le recopier.
+            if (!backdrop) {
+              backdrop = document.createElement('canvas');
+              backdrop.width = w;
+              backdrop.height = h;
+              const c = backdrop.getContext('2d');
+              const k = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
+              const bw = bgImg.naturalWidth * k, bh = bgImg.naturalHeight * k;
+              c.drawImage(bgImg, (w - bw) / 2, h - bh, bw, bh);
+              c.fillStyle = `rgba(0,0,0,${DIM})`;
+              c.fillRect(0, 0, w, h);
+            }
+            ctx.drawImage(backdrop, 0, 0);
           } else {
             const bg = ctx.createLinearGradient(0, 0, 0, ground);
             bg.addColorStop(0, '#111a3d');
@@ -588,23 +636,41 @@
 
           if (pause <= 0) {
             // lignes de visée en pointillés (plus discrètes quand aucune main ne vise)
+            // (un trait sombre sous le trait clair : lisible sur le ciel, sans flou coûteux)
             const d0 = img ? S * 0.1 : G * 0.85;
-            ctx.lineWidth = Math.max(2, S * 0.005);
-            ctx.shadowColor = 'rgba(0,0,0,0.6)';
-            ctx.shadowBlur = S * 0.006;
             ctx.setLineDash([S * 0.012, S * 0.02]);
             for (const g of gnomes) {
               const c = Math.cos(g.aim), s = Math.sin(g.aim);
-              ctx.strokeStyle = `rgba(255,255,255,${g.aimed ? 0.8 : 0.3})`;
               ctx.beginPath();
               ctx.moveTo(g.px + c * d0, g.py + s * d0);
               ctx.lineTo(g.px + c * S * 0.55, g.py + s * S * 0.55);
+              ctx.strokeStyle = `rgba(0,0,0,${g.aimed ? 0.35 : 0.12})`;
+              ctx.lineWidth = Math.max(4, S * 0.009);
+              ctx.stroke();
+              ctx.strokeStyle = `rgba(255,255,255,${g.aimed ? 0.85 : 0.3})`;
+              ctx.lineWidth = Math.max(2, S * 0.005);
               ctx.stroke();
             }
             ctx.setLineDash([]);
-            ctx.shadowBlur = 0;
           }
-          for (const a of A) drawArrow(ctx, a.x, a.y, Math.atan2(a.vy, a.vx));
+          for (const a of A) {
+            const dir = Math.atan2(a.vy, a.vx);
+            if (Math.hypot(a.x - a.ox, a.y - a.oy) > S * 0.16) {
+              drawArrow(ctx, a.x, a.y, dir);
+              continue;
+            }
+            // elle sort de l'arc : on ne dessine que ce qui a dépassé son point de départ
+            ctx.save();
+            ctx.translate(a.ox, a.oy);
+            ctx.rotate(dir);
+            ctx.beginPath();
+            ctx.rect(0, -S, S, 2 * S);
+            ctx.clip();
+            ctx.rotate(-dir);
+            ctx.translate(-a.ox, -a.oy);
+            drawArrow(ctx, a.x, a.y, dir);
+            ctx.restore();
+          }
           for (const g of gnomes) drawGnome(ctx, g);
 
           for (const p of P) {
@@ -617,33 +683,35 @@
             ctx.restore();
           }
           ctx.globalAlpha = 1;
-          ctx.shadowColor = 'rgba(0,0,0,0.7)'; // les textes restent lisibles sur le ciel clair
-          ctx.shadowBlur = S * 0.012;
+          // les textes restent lisibles sur le ciel clair grâce à un contour sombre (moins coûteux qu'une ombre floue)
+          ctx.lineJoin = 'round';
+          const text = (str, x, y, size, weight) => {
+            ctx.font = `${weight} ${Math.round(size)}px system-ui, sans-serif`;
+            ctx.lineWidth = size * 0.08 + 2;
+            ctx.strokeText(str, x, y);
+            ctx.fillText(str, x, y);
+          };
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.font = `800 ${Math.round(S * 0.055)}px system-ui, sans-serif`;
           for (const l of labels) {
+            ctx.strokeStyle = `rgba(0,0,0,${0.45 * l.life})`;
             ctx.fillStyle = l.bad ? `rgba(255,135,135,${l.life})` : `rgba(255,255,255,${l.life})`;
-            ctx.fillText(l.text, l.x, l.y);
+            text(l.text, l.x, l.y, S * 0.055, 800);
           }
 
-          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+          ctx.fillStyle = 'rgba(255,255,255,0.95)';
           if (pause > 0) {
-            ctx.font = `800 ${Math.round(S * 0.16)}px system-ui, sans-serif`;
-            ctx.fillText(`${score} 🎈`, w / 2, h * 0.36);
-            ctx.font = `600 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
-            ctx.fillStyle = 'rgba(255,255,255,0.7)';
-            ctx.fillText(`Record : ${best}  ·  Nouvelle partie dans ${Math.ceil(pause)} s`, w / 2, h * 0.52);
+            text(`${score} 🎈`, w / 2, h * 0.36, S * 0.16, 800);
+            text(`Record : ${best}  ·  Nouvelle partie dans ${Math.ceil(pause)} s`, w / 2, h * 0.52, S * 0.045, 600);
           } else {
             ctx.textBaseline = 'top';
-            ctx.font = `700 ${Math.round(S * 0.06)}px system-ui, sans-serif`;
             ctx.textAlign = 'left';
-            ctx.fillText(`🎈 ${score}`, S * 0.04, S * 0.03);
+            text(`🎈 ${score}`, S * 0.04, S * 0.03, S * 0.06, 700);
             ctx.textAlign = 'right';
-            ctx.fillStyle = left < 10 ? '#ff8787' : 'rgba(255,255,255,0.9)';
-            ctx.fillText(`${Math.ceil(left)} s`, w - S * 0.04, S * 0.03);
+            if (left < 10) ctx.fillStyle = '#ff8787';
+            text(`${Math.ceil(left)} s`, w - S * 0.04, S * 0.03, S * 0.06, 700);
           }
-          ctx.shadowBlur = 0;
         },
       };
     },
