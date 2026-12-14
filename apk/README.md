@@ -58,4 +58,5 @@ Au premier lancement, Android demande l'accès à la caméra.
 | `assets/android/pose-worker.js` | le fil d'exécution de la reconnaissance de pose |
 | `src/…/MainActivity.java` | l'application : sert `assets/www` à une WebView et lui accorde la caméra |
 | `AndroidManifest.xml`, `res/` | déclaration de l'application, nom, icône |
+| `Icone.java` | refait les images de l'icône à partir de `../icone-apk.png` : `java Icone.java` |
 | `build.sh`, `install-sdk.sh` | fabrication de l'APK, installation du SDK |
