@@ -3,7 +3,7 @@
 // Parfois, c'est une licorne ou un T-rex qui sort : les taper fait perdre 2 points.
 (function () {
   const FLP = window.FLP;
-  const ROUND = 45, PAUSE = 8;
+  const ROUND = 60, PAUSE = 8;
   const RISE = 0.2, GRACE = 0.6; // durée de sortie, puis délai avant qu'une taupe puisse être tapée
   const DAZED = 0.45; // une taupe tapée reste un instant sonnée avant de replonger
   const GOLD_CHANCE = 0.12, GOLD_POINTS = 3;

@@ -140,7 +140,7 @@ En contrepartie, un joueur placé exactement sur l'objet ne le fait repartir qu'
 
 ## Tape-taupes
 
-Des taupes sortent de leurs trous pendant 45 secondes : il faut les taper (du pied au sol, de la main au mur)
+Des taupes sortent de leurs trous pendant 1 minute : il faut les taper (du pied au sol, de la main au mur)
 avant qu'elles ne replongent. Une taupe vaut 1 point, une taupe dorée, plus rare et plus furtive, en vaut 3.
 Une fois sur cinq, ce n'est pas une taupe qui sort mais une licorne ou un T-rex : les taper fait perdre
 2 points (le score ne descend pas sous zéro), il faut donc les laisser replonger.
