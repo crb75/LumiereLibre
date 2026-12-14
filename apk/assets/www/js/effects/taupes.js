@@ -15,8 +15,8 @@
   const SPRITES = {
     taupe: { src: 'img/taupe.png', cx: 171, ground: 271, unit: 203 },
     tapee: { src: 'img/taupe-tapee.png', cx: 160, ground: 242, unit: 203 },
-    licorne: { src: 'img/licorne.webp', cx: 200, ground: 335, unit: 176 },
-    trex: { src: 'img/t-rex.webp', cx: 280, ground: 290, unit: 149 },
+    licorne: { src: 'img/licorne.webp', cx: 185, ground: 408, unit: 212 },
+    trex: { src: 'img/t-rex.webp', cx: 185, ground: 348, unit: 181 },
   };
   if (typeof Image !== 'undefined') {
     for (const k in SPRITES) {
