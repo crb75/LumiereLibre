@@ -40,16 +40,22 @@ Au premier lancement, Android demande l'accès à la caméra.
 - La caméra est celle de l'appareil, ou une webcam USB si l'appareil et sa version d'Android les gèrent ;
   elle se choisit dans **Caméra & calibration**.
 - La reconnaissance de pose demande un appareil assez puissant ; sinon, décochez-la dans les réglages.
+- La reconnaissance de pose tourne dans un fil d'exécution séparé (`assets/android/pose-worker.js`) : dans
+  le navigateur, chaque analyse fige l'affichage le temps du calcul, ce qui donne des à-coups sur un
+  appareil Android. Ici, l'affichage continue pendant l'analyse. En contrepartie, l'option « deux moitiés »
+  n'est pas disponible dans l'application.
 - Les émojis (les jouets de La hotte du Père Noël, par exemple) sont dessinés une seule fois puis recopiés
-  comme des images : sous Android, les dessiner comme du texte à chaque image ralentit l'affichage. C'est
-  le rôle de `assets/android/perf.js`, que l'application exécute dans la page ; le projet n'est pas modifié.
+  comme des images.
+- Ces deux adaptations sont dans `assets/android/perf.js`, chargé avant les scripts du projet par une ligne
+  ajoutée à `index.html` au moment de le servir : la copie du projet dans `assets/www` n'est pas modifiée.
 
 ## Contenu
 
 | Fichier | Rôle |
 | --- | --- |
 | `assets/www/` | copie du projet (page, scripts, images, sons, MediaPipe) |
-| `assets/android/perf.js` | script propre à Android : dessin plus rapide des émojis |
+| `assets/android/perf.js` | script propre à Android : pose dans un fil séparé, émojis dessinés une fois |
+| `assets/android/pose-worker.js` | le fil d'exécution de la reconnaissance de pose |
 | `src/…/MainActivity.java` | l'application : sert `assets/www` à une WebView et lui accorde la caméra |
 | `AndroidManifest.xml`, `res/` | déclaration de l'application, nom, icône |
 | `build.sh`, `install-sdk.sh` | fabrication de l'APK, installation du SDK |

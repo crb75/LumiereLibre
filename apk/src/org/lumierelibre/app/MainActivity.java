@@ -77,12 +77,14 @@ public class MainActivity extends Activity {
     private static final String ESCAPE =
         "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));";
 
-    // Script propre à Android (assets/android/perf.js), exécuté dans la page : il rend plus rapide le dessin
-    // des émojis, sans rien changer à la copie du projet.
-    private static final String PERF = "android/perf.js";
+    // Scripts propres à Android (assets/android/), servis à la page sous android/ : la copie du projet
+    // n'est pas modifiée. perf.js est chargé avant les scripts du projet, grâce à une ligne ajoutée à
+    // index.html au moment de le servir.
+    private static final String ANDROID = "android/";
+    private static final String FIRST_SCRIPT = "<script src=\"js/core.js\">";
+    private static final String PERF_TAG = "<script src=\"android/perf.js\"></script>\n  ";
 
     private WebView web;
-    private String perf = "";
     private PermissionRequest pending; // demande de caméra de la page, en attente de l'accord d'Android
     private long lastBack;
 
@@ -96,7 +98,10 @@ public class MainActivity extends Activity {
             getWindow().setAttributes(lp);
         }
 
-        perf = readAsset(PERF);
+        // fabrication de mise au point seulement (APK « debuggable ») : la page peut être inspectée par USB
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         setContentView(web);
@@ -124,7 +129,6 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript(ON_LOAD, null);
-                if (!perf.isEmpty()) view.evaluateJavascript(perf, null);
             }
         });
 
@@ -156,7 +160,14 @@ public class MainActivity extends Activity {
         path = path.substring(1);
         if (path.contains("..")) return notFound();
         try {
-            InputStream in = getAssets().open(WWW + path);
+            InputStream in;
+            if (path.equals("index.html")) {
+                String page = readAsset(WWW + path);
+                if (page.isEmpty()) return notFound();
+                in = new ByteArrayInputStream(page.replace(FIRST_SCRIPT, PERF_TAG + FIRST_SCRIPT).getBytes("UTF-8"));
+            } else {
+                in = getAssets().open(path.startsWith(ANDROID) ? path : WWW + path);
+            }
             int dot = path.lastIndexOf('.');
             String ext = dot < 0 ? "" : path.substring(dot + 1).toLowerCase(Locale.ROOT);
             String mime = MIME.get(ext);
