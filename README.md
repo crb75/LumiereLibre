@@ -216,8 +216,11 @@ Une boule qui touche le sol se casse et coûte une vie ; la partie s'arrête à 
 le panier se remplit, plus le chat est rapide et pressé, et plus les boules tombent vite. Les mouvements
 tout près d'une boule qui tombe sont ignorés.
 
-Le sapin, le chaton (trois poses), les boules et les souris avec leur panier (à l'arrêt, vers la gauche,
-vers la droite) sont des images de `img/`, sur fond transparent ; si elles
+Le sapin, le chaton, les boules et les souris avec leur panier sont des images de `img/`, sur fond
+transparent. `img/chaton.webp` réunit neuf poses du chaton : assis de face, et en course dans huit
+directions (gauche, droite, haut, bas et les quatre diagonales) ; il prend celle qui correspond à sa course,
+et plonge vers la boule pour le coup de patte. `img/souris.webp` réunit trois poses des souris : à l'arrêt,
+puis déplaçant le panier vers la droite ou vers la gauche. Ces deux images sont libres de droits. Si elles
 manquent, le jeu les dessine lui-même. Le sapin est affiché sans décor, sur fond sombre : l'image projetée
 reste peu lumineuse, ce qui aide la caméra à distinguer les joueurs.
 

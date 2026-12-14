@@ -18,18 +18,26 @@
   // Images (fond transparent) ; si l'une manque, le jeu dessine lui-même ce qu'elle représente.
   const load = (src) => Object.assign(new Image(), { src });
   const ready = (img) => img.complete && img.naturalWidth > 0;
-  // Le chaton : en plein bond vers la droite, vers la gauche, et à l'arrêt, de face.
-  const catRight = load('img/chaton-gd.png'), catLeft = load('img/chaton-dg.png'), catFront = load('img/chaton-face.png');
+  // Le chaton : une planche de 3 x 3 cases de CAT_W x CAT_H pixels, le chaton au milieu de chaque case.
+  // En haut : il court vers la gauche, il est assis de face, il court vers la droite. Au milieu : il bondit
+  // vers le haut (à gauche, tout droit, à droite). En bas : il plonge (à gauche, tout droit, à droite).
+  const catSheet = load('img/chaton.webp');
+  const CAT_W = 400, CAT_H = 345;
+  // case [colonne, rangée] pour chacune des huit directions de course, à partir de la droite, dans le sens
+  // des aiguilles d'une montre (à l'écran : droite, bas à droite, bas, bas à gauche, gauche…)
+  const CAT_RUN = [[2, 0], [2, 2], [1, 2], [0, 2], [0, 0], [0, 1], [1, 1], [2, 1]];
   // Les boules : une planche de 800 x 203 pixels (voir `s` dans KINDS).
   const ballSheet = load('img/boules.png');
   const SHEET_H = 203;
-  // Les deux souris et leur panier, en une seule image : à l'arrêt, puis en train de le déplacer vers la
-  // gauche ou vers la droite. Dans chaque image : cx, le milieu du panier ; rim, la largeur de son bord ;
-  // bottom, la ligne de son fond (posée au sol).
+  // Les deux souris et leur panier (img/souris.webp), trois poses l'une sous l'autre : à l'arrêt, puis en
+  // train de déplacer le panier vers la droite, puis vers la gauche. Pour chaque pose : y et h, sa bande
+  // dans l'image ; cx, le milieu du panier ; rim, la largeur de son bord ; bottom, la ligne de son fond
+  // (posée au sol), comptée depuis le haut de la bande.
+  const carryImg = load('img/souris.webp');
   const CARRY = {
-    still: { img: load('img/souris-arret.png'), cx: 311, rim: 302, bottom: 268 },
-    left: { img: load('img/souris-gauche.png'), cx: 293, rim: 277, bottom: 232 },
-    right: { img: load('img/souris-droite.png'), cx: 339, rim: 278, bottom: 233 },
+    still: { y: 0, h: 197, cx: 333, rim: 300, bottom: 191 },
+    right: { y: 197, h: 169, cx: 331, rim: 291, bottom: 165 },
+    left: { y: 366, h: 166, cx: 318, rim: 294, bottom: 160 },
   };
   // Le sapin, sans décor autour : sur le fond sombre du jeu, l'image projetée reste peu lumineuse et la
   // caméra distingue mieux les joueurs. Dans l'image (1000 x 750) : la cime est en (497, 2) et le feuillage
@@ -76,7 +84,7 @@
       for (let i = 0; i < ORNAMENTS; i++) ornaments.push(Object.assign(hang(), { grow: 1 }));
       const lights = [];
       for (let i = 0; i < 26; i++) lights.push(Object.assign(inTree(), { ph: FLP.rand(FLP.TAU), hue: [48, 0, 200, 130][i % 4] }));
-      const cat = { x: cx, y: top + TH * 0.5, dir: 1, target: null, goal: null, state: 'rest', t: 1.5, step: 0 };
+      const cat = { x: cx, y: top + TH * 0.5, dir: 1, run: 0, target: null, goal: null, state: 'rest', t: 1.5, step: 0 };
       const basket = { x: cx, tx: cx, vx: 0, dir: 1, moved: -1, step: 0, sx: 0, sw: 0, n: 0, bump: 0, trace: FLP.trace() };
       let selfBlind = true;
       const falling = [], P = [], labels = [];
@@ -136,6 +144,7 @@
           const dx = cat.goal.x - cat.x, dy = cat.goal.y - cat.y, d = Math.hypot(dx, dy);
           const sp = S * Math.min(0.7, 0.3 + 0.012 * caught) * dt;
           if (Math.abs(dx) > 1) cat.dir = dx > 0 ? 1 : -1;
+          if (d > sp) cat.run = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8; // l'une des huit directions
           cat.step += dt * 10;
           if (d > sp) {
             cat.x += (dx / d) * sp;
@@ -258,38 +267,29 @@
         ctx.shadowBlur = 0;
       }
 
-      // Le chaton : à l'arrêt, de face ; en route vers une boule, en plein bond dans le sens de sa course
-      // (il galope : il bondit, se cabre et s'étire) ; pour le coup de patte, il plonge vers la boule.
+      // Le chaton : à l'arrêt, assis de face ; en route vers une boule, il court ou bondit dans le sens de
+      // sa course (huit directions) ; pour le coup de patte, il plonge vers la boule, du côté d'où il vient.
       function drawCat(ctx) {
-        if (!ready(catRight) || !ready(catLeft) || !ready(catFront)) return drawSpareCat(ctx);
-        const u = CS;
-        ctx.save();
-        if (cat.state === 'rest') {
-          const fh = u * 2.1, // même échelle que le chaton qui court
-            fw = (fh * catFront.naturalWidth) / catFront.naturalHeight;
-          ctx.translate(cat.x, cat.y + fh * 0.38);
-          ctx.scale(1, 1 + 0.015 * Math.sin(time * 2.2)); // il respire
-          ctx.drawImage(catFront, -fw / 2, -fh, fw, fh);
-          ctx.restore();
-          return;
-        }
-        const img = cat.dir > 0 ? catRight : catLeft;
-        const cw = u * 3.6, chh = (cw * img.naturalHeight) / img.naturalWidth;
-        let rot, dy, sx = 1;
-        if (cat.state === 'walk') {
-          rot = Math.sin(cat.step) * 0.13;
+        if (!ready(catSheet)) return drawSpareCat(ctx);
+        const u = CS, cw = u * 3.4, ch = (cw * CAT_H) / CAT_W;
+        let cell = [1, 0], rot = 0, dy = 0, sx = 1, sy = 1;
+        if (cat.state === 'rest') sy = 1 + 0.015 * Math.sin(time * 2.2); // il respire
+        else if (cat.state === 'walk') {
+          cell = CAT_RUN[cat.run];
+          rot = Math.sin(cat.step) * 0.08 * cat.dir;
           dy = -Math.abs(Math.sin(cat.step * 0.5)) * u * 0.3;
-          sx = 1 + 0.06 * Math.cos(cat.step);
+          sx = 1 + 0.05 * Math.cos(cat.step);
         } else {
           const k = Math.sin((1 - cat.t / 0.35) * Math.PI);
-          rot = 0.3 * k;
+          cell = [cat.dir > 0 ? 2 : 0, 2];
+          rot = 0.2 * k * cat.dir;
           dy = u * 0.15 * k;
         }
+        ctx.save();
         ctx.translate(cat.x, cat.y + dy);
-        ctx.scale(sx, 1);
-        ctx.rotate(cat.dir * rot);
-        // décalé vers l'arrière : la patte avant arrive au-dessus de la boule visée
-        ctx.drawImage(img, cat.dir > 0 ? -cw * 0.72 : -cw * 0.28, -chh * 0.55, cw, chh);
+        ctx.scale(sx, sy);
+        ctx.rotate(rot);
+        ctx.drawImage(catSheet, cell[0] * CAT_W, cell[1] * CAT_H, CAT_W, CAT_H, -cw / 2, -ch / 2, cw, ch);
         ctx.restore();
       }
 
@@ -450,7 +450,7 @@
       // Les souris et leur panier. Elles gardent la pose « en route » un court instant après s'être arrêtées,
       // pour ne pas changer d'image sans cesse quand le joueur bouge à peine.
       function drawCarriers(ctx) {
-        if (!ready(CARRY.still.img) || !ready(CARRY.left.img) || !ready(CARRY.right.img)) {
+        if (!ready(carryImg)) {
           drawMouse(ctx, -1);
           drawBasket(ctx);
           drawMouse(ctx, 1);
@@ -463,7 +463,7 @@
         ctx.save();
         ctx.translate(basket.x, FY - hop);
         ctx.scale(1 + 0.04 * basket.bump, 1 - 0.06 * basket.bump); // le panier s'écrase un peu quand une boule y tombe
-        ctx.drawImage(sp.img, -sp.cx * k, -sp.bottom * k, sp.img.naturalWidth * k, sp.img.naturalHeight * k);
+        ctx.drawImage(carryImg, 0, sp.y, carryImg.naturalWidth, sp.h, -sp.cx * k, -sp.bottom * k, carryImg.naturalWidth * k, sp.h * k);
         ctx.restore();
       }
 
