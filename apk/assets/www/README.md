@@ -222,16 +222,17 @@ reste peu lumineuse, ce qui aide la caméra à distinguer les joueurs.
 
 ## La hotte du Père Noël
 
-De chaque côté de l'image, trois lutins lancent des jouets, qui retombent en cloche vers le sol : il faut
-surveiller les deux côtés à la fois. En haut à droite, la liste
+De chaque côté de l'image, trois lutins de profil lancent des jouets, qui retombent en cloche vers le sol :
+il faut surveiller les deux côtés à la fois. Un lutin qui va lancer tient le jouet dans ses mains, accroupi,
+puis tend les bras. En haut à droite, la liste
 au Père Noël montre en dessins les jouets à trouver ; au milieu, au sol, sa hotte attend. Les joueurs sont
 les lutins chargés de la remplir, seul ou à deux : il faut attraper au vol (de la main au mur, du pied au
 sol) les jouets de la liste, dans n'importe quel ordre. Un jouet attrapé file dans la hotte et il est coché
 sur la liste. Un jouet de la liste qui touche le sol n'est pas perdu : les lutins le relanceront.
 
 Attraper un jouet qui n'est pas sur la liste coûte une vie, représentée par une canne à sucre : la tête du
-Grinch sort alors de la hotte en ricanant (`img/grinch.png` et `snd/riregrinch.mp3`), pendant que les jouets
-continuent de tomber. On démarre
+Grinch sort alors de la hotte, sourit, puis éclate de rire (`img/grinch.webp` et `snd/riregrinch.mp3`),
+pendant que les jouets continuent de tomber. On démarre
 avec 5 cannes, communes à tous les joueurs ; après une erreur, on ne peut plus se tromper pendant une
 seconde et demie. Un jouet déjà coché, attrapé une seconde fois, disparaît sans rien coûter. Rien ne
 s'attrape tout près des lutins, sur les bords gauche et droit de l'image.
@@ -244,9 +245,12 @@ lancent de plus en plus vite. La partie s'arrête à la dernière canne perdue ;
 
 Le décor est l'atelier des lutins (`img/atelier.jpg`), assombri pour que les jouets et la liste restent bien
 lisibles ; s'il manque, le jeu garde un ciel étoilé.
-La hotte est l'image `img/hotte.png` (fond transparent) ; si elle manque, le jeu la dessine lui-même.
-Les lutins viennent de la planche `img/lutins.png` (douze modèles sur fond transparent, six tirés au sort à
-chaque lancement du jeu) ; si elle manque, le jeu les dessine lui-même.
+La hotte est l'image `img/hotte.webp` (fond transparent) ; si elle manque, le jeu la dessine lui-même.
+Les lutins viennent de la planche `img/lutins.webp` (fond transparent) : six lutins, un par colonne, trois
+tournés vers la droite pour le côté gauche de l'image et trois tournés vers la gauche pour le côté droit,
+chacun dans les trois poses du lancer (une par rangée). Leur ordre est tiré au sort à chaque lancement du
+jeu ; si la planche manque, le jeu dessine ses propres lutins. `img/grinch.webp` aligne les trois têtes du
+Grinch, du sourire au fou rire. Ces images sont libres de droits.
 
 Ce jeu est fait pour la reconnaissance de pose. Sans elle, la caméra peut prendre un jouet projeté qui
 tombe pour un mouvement : baissez alors la sensibilité.

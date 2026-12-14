@@ -6,20 +6,21 @@
   const LIVES = 5, PAUSE = 8, IMMUNE = 1.5;
   const PARTY = 4.5, FIREWORKS = 3.2; // la fête dure le temps du « Ho ho ho ! » ; les étoiles jaillissent au début
   const GRINCH = 2.6, RISE = 0.25, SINK = 0.35; // le Grinch sort de la hotte, ricane, puis replonge
-  const WIND = 0.5, SWING = 0.25; // le lutin arme son bras, puis lance
+  const WIND = 0.5, REACH = 0.15, SWING = 0.4, FOLLOW = 0.25; // le lutin tient le jouet, tend les bras, lance, puis se redresse
   const TOYS = ['🧸', '🚗', '⚽', '🤖', '🚂', '🦆', '🥁', '🚀', '🎸', '🎲', '🎺', '🚁'];
   const EMOJI = 'system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   const SPARKS = ['255,224,102', '255,255,255', '255,135,135', '140,233,154', '116,192,252'];
 
-  // Les lutins : douze modèles sur une même planche (img/lutins.png, fond transparent). Pour chacun :
-  // x, y, largeur, hauteur dans la planche. Si l'image ne se charge pas, le jeu dessine ses propres lutins.
-  const ELVES = [
-    [71, 79, 242, 333], [351, 79, 243, 335], [612, 106, 253, 313], [911, 92, 238, 327],
-    [60, 462, 244, 329], [350, 463, 252, 319], [629, 470, 234, 313], [913, 478, 218, 309],
-    [83, 814, 217, 312], [340, 826, 261, 296], [630, 849, 219, 274], [888, 848, 276, 286],
-  ];
+  // Les lutins : une planche de six lutins de profil (img/lutins.webp, fond transparent), un par colonne ;
+  // les trois premiers regardent à droite (côté gauche de l'image), les trois autres à gauche. Chaque
+  // colonne décompose le lancer en trois cases, de haut en bas : accroupi les mains jointes, bras tendus,
+  // bras lancés. Dans une case de CELL_W × CELL_H, pour chaque côté (0 : gauche, 1 : droite) : BODY, le
+  // milieu du corps ; HAND_X, les mains dans chaque pose ; HAND_Y, leur hauteur au-dessus des pieds.
+  // Si l'image ne se charge pas, le jeu dessine ses propres lutins.
+  const CELL_W = 410, CELL_H = 356;
+  const BODY = [135, 282], HAND_X = [[175, 305, 355], [238, 75, 35]], HAND_Y = [105, 152, 237];
   const sheet = new Image();
-  sheet.src = 'img/lutins.png';
+  sheet.src = 'img/lutins.webp';
 
   // Le « Ho ho ho ! » du Père Noël : un enregistrement d'un peu plus de 4 secondes (snd/hohoho.mp3).
   // Si le fichier manque ou ne peut pas être lu, un simple carillon le remplace.
@@ -47,24 +48,24 @@
   const bgImg = new Image();
   bgImg.src = 'img/atelier.jpg';
 
-  // La hotte (img/hotte.png, fond transparent). Ce qui sort de la hotte est dessiné entre deux couches de la
+  // La hotte (img/hotte.webp, fond transparent). Ce qui sort de la hotte est dessiné entre deux couches de la
   // même image : l'image entière, puis de nouveau sa partie avant. FRONT en donne le contour, en fractions
   // de la largeur et de la hauteur : il suit le haut du rebord de devant. OPEN_X : milieu de l'ouverture.
   // Si l'image ne se charge pas, le jeu dessine sa propre hotte.
   const sackImg = new Image();
-  sackImg.src = 'img/hotte.png';
-  const SACK_RATIO = 791 / 846, OPEN_X = 0.452;
+  sackImg.src = 'img/hotte.webp';
+  const SACK_RATIO = 660 / 900, OPEN_X = 0.5, OPEN_Y = 0.37; // OPEN_Y : niveau de l'ouverture, depuis le haut
   const FRONT = [
-    [0, 1], [0, 0.126], [0.124, 0.126], [0.142, 0.153], [0.189, 0.169], [0.236, 0.178], [0.284, 0.191], [0.331, 0.202],
-    [0.378, 0.185], [0.426, 0.18], [0.473, 0.183], [0.52, 0.193], [0.567, 0.206], [0.615, 0.181], [0.662, 0.149],
-    [0.709, 0.128], [0.757, 0.11], [0.786, 0.088], [1, 0.088], [1, 1],
+    [0, 1], [0, 0.199], [0.164, 0.199], [0.171, 0.299], [0.219, 0.318], [0.284, 0.343], [0.299, 0.393], [0.365, 0.408],
+    [0.408, 0.423], [0.474, 0.408], [0.54, 0.413], [0.584, 0.398], [0.627, 0.376], [0.678, 0.383], [0.7, 0.338],
+    [0.759, 0.318], [0.824, 0.289], [0.832, 0.199], [1, 0.199], [1, 1],
   ];
 
-  // Le Grinch : à chaque mauvais jouet, sa tête sort de la hotte (img/grinch.png, fond transparent)
-  // et il ricane (snd/riregrinch.mp3, un peu moins de 4 secondes). Sans l'image, on n'a que le rire ;
-  // sans le son, un simple bourdonnement.
+  // Le Grinch : à chaque mauvais jouet, sa tête sort de la hotte et il ricane (snd/riregrinch.mp3, un peu
+  // moins de 4 secondes). img/grinch.webp (fond transparent) aligne trois têtes, du sourire au fou rire.
+  // Sans l'image, on n'a que le rire ; sans le son, un simple bourdonnement.
   const grinchImg = new Image();
-  grinchImg.src = 'img/grinch.png';
+  grinchImg.src = 'img/grinch.webp';
   const laugh = new Audio('snd/riregrinch.mp3');
   laugh.preload = 'auto';
   const buzz = () => FLP.sound.play(180, 0.3, 'sawtooth', 0.14, 0.5);
@@ -93,17 +94,17 @@
       const cx = w / 2;
       const FY = h * 0.985; // sol : le bas de l'image, là où la hotte est posée et où les jouets finissent leur chute
       const RT = S * 0.05; // rayon d'un jouet
-      const SW = S * 0.3, SH = SW * SACK_RATIO; // taille de l'image de la hotte
-      const HW = S * 0.12, HH = SH * 0.85, MY = FY - HH; // hotte : demi-largeur de l'ouverture, hauteur de l'ouverture au-dessus du sol
+      const SW = S * 0.4, SH = SW * SACK_RATIO; // taille de l'image de la hotte
+      const HW = S * 0.13, HH = SH * (0.985 - OPEN_Y), MY = FY - HH; // hotte : demi-largeur de l'ouverture, hauteur de l'ouverture au-dessus du sol
       const U = S * 0.05; // unité des lutins dessinés par le jeu (dessin de secours)
-      const EH = S * 0.17; // hauteur d'un lutin de la planche d'images
+      const EH = S * 0.19, EW = (EH * CELL_W) / CELL_H, EK = EH / CELL_H; // une case de la planche des lutins, à l'écran
       const SIDE = w * 0.16; // les deux bords de l'image sont le coin des lutins : on n'y attrape rien
       const SHELF = w * 0.13;
       // trois lutins de chaque côté ; dir : sens du lancer (1 pour ceux de gauche, -1 pour ceux de droite)
-      // chacun reçoit un modèle différent, tiré au sort
-      const models = ELVES.map((_, i) => i);
+      // chacun reçoit un modèle différent, tiré au sort parmi les trois tournés du bon côté
       const elves = [];
       for (const dir of [1, -1]) {
+        const models = dir > 0 ? [0, 1, 2] : [3, 4, 5];
         [0.4, 0.62, 0.84].forEach((v, i) => {
           const off = w * (0.05 + 0.025 * ((i + (dir < 0 ? 1 : 0)) % 2));
           elves.push({ x: dir > 0 ? off : w - off, y: h * v, dir, model: models.splice(Math.floor(FLP.rand(models.length)), 1)[0], hold: -1, wind: 0, swing: 0, ph: i * 2 + (dir < 0 ? 1 : 0) });
@@ -166,9 +167,9 @@
       // Le jouet décrit une cloche et retombe au sol, à côté de la hotte et avant le coin des lutins
       // d'en face : il faut l'attraper au vol.
       function launch(e) {
-        const x0 = e.x + e.dir * EH * 0.4, y0 = e.y - EH * 0.7;
+        const [x0, y0] = hand(e, 2); // le jouet quitte les mains au bout du geste
         let tx;
-        do tx = e.x + e.dir * FLP.rand(w * 0.17, w * 0.75); while (Math.abs(tx - cx) < HW * 1.4);
+        do tx = e.x + e.dir * FLP.rand(w * 0.17, w * 0.75); while (Math.abs(tx - cx) < SW * 0.5);
         const T = FLP.rand(3.2, 4.4) * Math.max(0.6, 1 - 0.03 * cookies);
         const vy = -h * FLP.rand(0.05, 0.22);
         toys.push({
@@ -176,6 +177,12 @@
           age: 0, rot: 0, vr: FLP.rand(-1.5, 1.5), state: 'air', t: 0, sx: 0, sy: 0,
         });
         FLP.sound.play(500, 0.08, 'triangle', 0.05, 1.6);
+      }
+
+      // position à l'écran des mains d'un lutin dans la pose p (0 : accroupi, 1 : bras tendus, 2 : bras lancés)
+      function hand(e, p) {
+        const s = e.dir > 0 ? 0 : 1;
+        return [e.x + (HAND_X[s][p] - BODY[s]) * EK, e.y - HAND_Y[p] * EK];
       }
 
       function moveElves(dt, playing) {
@@ -358,27 +365,20 @@
         }
       }
 
-      // Lutin de la planche d'images ; (x, y) : ses pieds. Il se penche en arrière en levant le jouet,
-      // puis bascule vers l'avant pour le lancer.
+      // Lutin de la planche d'images ; (x, y) : ses pieds. Il tient le jouet accroupi, tend les bras,
+      // le lance à bout de bras, puis se redresse.
       function drawElf(ctx, e) {
         if (!sheet.complete || !sheet.naturalWidth) return drawSpareElf(ctx, e);
-        const [sx, sy, sw, sh] = ELVES[e.model];
-        const dw = (EH * sw) / sh;
-        let lean = 0, lift = 0;
-        if (e.hold >= 0) {
-          lift = 1 - e.wind / WIND;
-          lean = -0.22 * lift;
-        } else if (e.swing > 0) {
-          const k = 1 - e.swing / SWING;
-          lean = -0.22 * (1 - k) * (1 - k) + 0.3 * Math.sin(k * Math.PI);
-        }
+        const s = e.dir > 0 ? 0 : 1;
+        let p = 0;
+        if (e.hold >= 0) p = e.wind > REACH ? 0 : 1;
+        else if (e.swing > 0) p = e.swing > SWING - FOLLOW ? 2 : 1;
         const hop = party > 0 ? -Math.abs(Math.sin(time * 9 + e.ph)) * EH * 0.12 : 0;
         ctx.save();
         ctx.translate(e.x, e.y + hop);
-        ctx.rotate(e.dir * lean);
         ctx.scale(1, 1 + 0.015 * Math.sin(time * 2 + e.ph));
-        ctx.drawImage(sheet, sx, sy, sw, sh, -dw / 2, -EH, dw, EH);
-        if (e.hold >= 0) emoji(ctx, e.hold, e.dir * dw * 0.45, -EH * (0.5 + 0.3 * lift), RT * 1.5);
+        ctx.drawImage(sheet, e.model * CELL_W, p * CELL_H, CELL_W, CELL_H, -BODY[s] * EK, -EH, EW, EH);
+        if (e.hold >= 0) emoji(ctx, e.hold, (HAND_X[s][p] - BODY[s]) * EK, -HAND_Y[p] * EK - RT * 0.3, RT * 1.5);
         ctx.restore();
       }
 
@@ -524,15 +524,18 @@
       function drawGrinch(ctx) {
         if (grinch <= 0 || !grinchImg.complete || !grinchImg.naturalWidth) return;
         const k = Math.min(1, (GRINCH - grinch) / RISE, grinch / SINK);
-        const gw = S * 0.22, gh = (gw * grinchImg.naturalHeight) / grinchImg.naturalWidth;
-        const base = MY + SH * 0.06;
+        // d'abord le sourire, puis le rire, puis le fou rire, qui alterne avec le rire
+        const age = GRINCH - grinch;
+        const f = age < 0.45 ? 0 : age < 0.7 ? 1 : Math.floor((age - 0.7) / 0.18) % 2 ? 1 : 2;
+        const fw = grinchImg.naturalWidth / 3, gw = S * 0.25, gh = (gw * grinchImg.naturalHeight) / fw;
+        const base = MY + SH * 0.08;
         ctx.save();
         ctx.beginPath();
         ctx.rect(cx - gw, base - gh * 1.3, gw * 2, gh * 1.3); // rien ne dépasse sous le rebord
         ctx.clip();
         ctx.translate(cx, base);
         ctx.rotate(Math.sin(time * 16) * 0.035 * k);
-        ctx.drawImage(grinchImg, -gw / 2, -gh * k * (2 - k), gw, gh);
+        ctx.drawImage(grinchImg, f * fw, 0, fw, grinchImg.naturalHeight, -gw / 2, -gh * k * (2 - k), gw, gh);
         ctx.restore();
       }
 
