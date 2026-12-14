@@ -40,12 +40,16 @@ Au premier lancement, Android demande l'accès à la caméra.
 - La caméra est celle de l'appareil, ou une webcam USB si l'appareil et sa version d'Android les gèrent ;
   elle se choisit dans **Caméra & calibration**.
 - La reconnaissance de pose demande un appareil assez puissant ; sinon, décochez-la dans les réglages.
+- Les émojis (les jouets de La hotte du Père Noël, par exemple) sont dessinés une seule fois puis recopiés
+  comme des images : sous Android, les dessiner comme du texte à chaque image ralentit l'affichage. C'est
+  le rôle de `assets/android/perf.js`, que l'application exécute dans la page ; le projet n'est pas modifié.
 
 ## Contenu
 
 | Fichier | Rôle |
 | --- | --- |
 | `assets/www/` | copie du projet (page, scripts, images, sons, MediaPipe) |
+| `assets/android/perf.js` | script propre à Android : dessin plus rapide des émojis |
 | `src/…/MainActivity.java` | l'application : sert `assets/www` à une WebView et lui accorde la caméra |
 | `AndroidManifest.xml`, `res/` | déclaration de l'application, nom, icône |
 | `build.sh`, `install-sdk.sh` | fabrication de l'APK, installation du SDK |

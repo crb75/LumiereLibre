@@ -77,7 +77,12 @@ public class MainActivity extends Activity {
     private static final String ESCAPE =
         "window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));";
 
+    // Script propre à Android (assets/android/perf.js), exécuté dans la page : il rend plus rapide le dessin
+    // des émojis, sans rien changer à la copie du projet.
+    private static final String PERF = "android/perf.js";
+
     private WebView web;
+    private String perf = "";
     private PermissionRequest pending; // demande de caméra de la page, en attente de l'accord d'Android
     private long lastBack;
 
@@ -91,6 +96,7 @@ public class MainActivity extends Activity {
             getWindow().setAttributes(lp);
         }
 
+        perf = readAsset(PERF);
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         setContentView(web);
@@ -118,6 +124,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript(ON_LOAD, null);
+                if (!perf.isEmpty()) view.evaluateJavascript(perf, null);
             }
         });
 
@@ -160,6 +167,18 @@ public class MainActivity extends Activity {
             return new WebResourceResponse(mime, text ? "utf-8" : null, 200, "OK", headers, in);
         } catch (IOException e) {
             return notFound();
+        }
+    }
+
+    /** Lit un fichier texte des assets ; chaîne vide s'il manque. */
+    private String readAsset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            return "";
         }
     }
 
