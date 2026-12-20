@@ -33,7 +33,7 @@
   let warm = 5; // images à ignorer après un changement (référence invalide)
   let lastTime = -1;
   let stream = null;
-  const ptr = new Uint8Array(N); // cellules touchées par la souris / le tactile sur cette image
+  const ptr = new Uint8Array(N); // cellules touchées au doigt (ou à la souris, si elle est activée) sur cette image
 
   // Reconnaissance de pose (MediaPipe, fourni dans vendor/mediapipe) : repère poignets et chevilles.
   const POSE_DIR = 'vendor/mediapipe/';
@@ -142,7 +142,7 @@
   let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
   let limbKind = null;
   let limb = null; // vue "mains ou pieds" renvoyée par limbs()
-  const pending = []; // points injectés par la souris / le tactile
+  const pending = []; // points injectés par le tactile ou la souris
 
   const M = (FLP.motion = {
     gw: GW,
@@ -262,7 +262,7 @@
       warm = 5;
     },
 
-    // Injecte un point de "mouvement" (souris, tactile) en coordonnées normalisées 0..1.
+    // Injecte un point de "mouvement" (tactile, souris activée) en coordonnées normalisées 0..1.
     pointer(nx, ny) {
       pending.push(nx, ny);
     },
@@ -796,7 +796,7 @@
       const dec = dt / Math.max(0.05, S.persist);
       for (let i = 0; i < N; i++) {
         lg[i] = lg[i] > dec ? lg[i] - dec : 0;
-        lh[i] = ptr[i]; // la souris et le tactile restent utilisables pour les essais
+        lh[i] = ptr[i]; // le tactile et la souris activée restent utilisables pour les essais
         plantMask[i] = ptr[i];
         if (ptr[i]) lg[i] = 1;
       }

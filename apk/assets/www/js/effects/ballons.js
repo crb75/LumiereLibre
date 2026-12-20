@@ -184,7 +184,7 @@
       }
 
       // Visée et tir du gnome g. Avec la reconnaissance de pose : main gauche et main droite de la personne.
-      // Sans elle (ou à la souris) : on vise là où ça bouge, et on tire en bougeant sur la dalle « TIR ».
+      // Sans elle (ou au doigt, ou à la souris activée par la touche O) : on vise là où ça bouge, et on tire en bougeant sur la dalle « TIR ».
       // En duo, chaque gnome obéit aux mains vues dans sa moitié d'image ; il garde la main gauche qu'il
       // suit déjà, même si elle passe un instant de l'autre côté.
       function controls(dt, m, g) {

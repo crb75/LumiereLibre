@@ -60,10 +60,14 @@ Si les mouvements sont inversés (rétro-projection, caméra en face), utilisez 
 | `S` | Basculer sol / mur |
 | `D` | Afficher la détection |
 | `P` | Afficher le point rouge de visée |
+| `O` | Prendre la souris pour un mouvement (essai sans caméra) : marche / arrêt |
 | `J` | Enregistrer le journal de la reconnaissance de pose (diagnostic) |
 | `←` `→` | Effet précédent / suivant |
 
-La souris et le tactile simulent un mouvement : pratique pour tester sans caméra.
+Sur un écran tactile, le doigt simule un mouvement : pratique pour tester sans caméra. La souris, elle,
+n'est pas prise pour un mouvement, une main ou un pied, sauf si on le demande pour un essai : touche `O`,
+ou case **Souris** des réglages. Ce choix n'est pas mémorisé : la souris est de nouveau ignorée au
+prochain lancement.
 
 ## Effets
 
@@ -304,7 +308,7 @@ pré de `img/paysage.jpg`, un peu assombri. Si elles manquent, le jeu les dessin
 
 Ce jeu a besoin de la reconnaissance de pose : c'est elle qui distingue la main gauche de la main droite
 (celles du joueur, qu'il soit vu de face ou de dos). S'il y a plusieurs joueurs, le gnome suit la première
-main gauche vue, et n'importe quelle main droite tire. Sans la reconnaissance de pose, ou à la souris, on
+main gauche vue, et n'importe quelle main droite tire. Sans la reconnaissance de pose, au doigt sur un écran tactile ou à la souris (touche `O`), on
 vise là où l'on bouge et l'on tire en bougeant sur la dalle « TIR », en bas à droite.
 
 ## Patinoire

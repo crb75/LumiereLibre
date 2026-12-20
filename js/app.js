@@ -8,6 +8,7 @@
   let W = 0, H = 0;
   let index = 0, current = null;
   let menuOpen = true, settingsOpen = false, mire = false, debug = false;
+  let mouse = false; // la souris simule-t-elle un mouvement ? (essai sans caméra ; jamais mémorisé)
   let rotateTimer = 0;
 
   // ---------- effets ----------
@@ -129,7 +130,7 @@
     if (M.status === 'ok') el.textContent = '● Caméra active — pensez à calibrer la zone projetée.';
     else if (M.status === 'starting') el.textContent = 'Démarrage de la caméra…';
     else {
-      el.textContent = (M.status === 'error' ? M.error : 'Caméra inactive.') + ' La souris et le tactile restent utilisables pour tester.';
+      el.textContent = (M.status === 'error' ? M.error : 'Caméra inactive.') + ' Pour tester sans caméra : le tactile, ou la souris (touche O).';
       const b = document.createElement('button');
       b.className = 'btn small';
       b.textContent = 'Activer la caméra';
@@ -197,6 +198,7 @@
     $('selRotate').addEventListener('change', (e) => { S.rotateMin = Number(e.target.value); rotateTimer = 0; FLP.saveSettings(); });
     $('chkMire').addEventListener('change', (e) => { mire = e.target.checked; });
     $('chkDebug').addEventListener('change', (e) => { debug = e.target.checked; });
+    $('chkMouse').addEventListener('change', (e) => { mouse = e.target.checked; });
     const showScreen = () => document.querySelectorAll('[data-screen]').forEach((b) => b.classList.toggle('on', b.dataset.screen === S.screenRatio));
     showScreen();
     document.querySelectorAll('[data-screen]').forEach((b) => b.addEventListener('click', () => {
@@ -463,7 +465,11 @@
   }
 
   // ---------- entrées ----------
+  // Le tactile simule un mouvement (pour un essai sans caméra). La souris est ignorée, sauf si on l'a
+  // demandé (touche O ou réglages) : posée sur l'image pendant un jeu, ou déplacée pour atteindre un
+  // bouton, elle passait pour une main ou un pied.
   function pointerToMotion(e) {
+    if (e.pointerType === 'mouse' && !mouse) return;
     const box = stage.getBoundingClientRect();
     M.pointer((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
   }
@@ -502,6 +508,7 @@
     } else if (k === 'c') setSettings(!settingsOpen);
     else if (k === 'f') toggleFullscreen();
     else if (k === 'd') { debug = !debug; $('chkDebug').checked = debug; }
+    else if (k === 'o') { mouse = !mouse; $('chkMouse').checked = mouse; }
     else if (k === 'j') saveJournal();
     else if (k === 'p') { S.aim = !S.aim; $('chkAim').checked = S.aim; FLP.saveSettings(); }
     else if (k === 'arrowright') startEffect(index + 1);
