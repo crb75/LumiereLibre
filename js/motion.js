@@ -41,7 +41,7 @@
   // points du squelette utilisés pour chaque main et chaque pied (gauche, droite)
   const PARTS = {
     hands: [[15, 17, 19], [16, 18, 20]], // poignet, auriculaire, index
-    feet: [[27, 29, 31], [28, 30, 32]], // cheville, talon, pointe
+    feet: [[27, 29, 31], [28, 30, 32]], // cheville, talon, pointe (la cheville compte peu : voir ANKLE)
   };
   const inv = new Float64Array(9); // homographie inverse : image caméra -> écran
   let invSign = 1; // signe du dénominateur de l'homographie inverse pour un point devant la caméra
@@ -50,7 +50,8 @@
   const plantMask = new Uint8Array(N); // pieds posés au sol (voir _plant)
   const planted = []; // pour chaque point de points[track] : est-ce un pied posé ?
   // Mains ou pieds suivis par la reconnaissance de pose, un objet par membre : { id, x, y (écran, 0..1, peut
-  // déborder un peu), vx, vy (écrans par seconde), side (0 : gauche de la personne, 1 : droite) }.
+  // déborder un peu), vx, vy (écrans par seconde), side (0 : gauche de la personne, 1 : droite),
+  // who (numéro de la personne à la dernière analyse : le même pour ses deux pieds), planted (pied posé) }.
   // Vide sans la reconnaissance de pose. Pour les jeux qui distinguent la main gauche de la droite.
   const tracked = [];
   const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
@@ -63,6 +64,10 @@
   // hauteur d'un pied au-dessus de l'autre (en longueurs de tronc, soit 10 cm et 6 cm environ pour un
   // adulte) au-delà de laquelle il est tenu pour levé, puis en deçà de laquelle il est de nouveau au sol
   const LIFT_ON = 0.2, LIFT_OFF = 0.12;
+  // Poids de la cheville dans la position d'un pied. La cheville est à une dizaine de centimètres du sol :
+  // vue de biais, elle se projette au sol plus loin de la caméra que le pied lui-même (jusqu'à une
+  // demi-dalle de Saute-dalles). Le talon et la pointe, eux, touchent le sol : ce sont eux qui situent le pied.
+  const ANKLE = 0.25;
   const VIS_NEW = 0.6, VIS_KEEP = 0.3; // visibilité pour apparaître, puis pour rester suivi (hystérésis)
   const GATE = 12; // au-delà de 12 cellules d'écart, ce n'est plus la même main
   const HOLD = 0.2; // durée (s) pendant laquelle une main perdue de vue reste suivie
@@ -520,7 +525,9 @@
       this.split = split;
       for (const kind in PARTS) {
         cands.length = 0;
+        let who = -1; // numéro de la personne dans cette analyse : il réunit ses deux pieds (ou ses deux mains)
         for (const lm of list) {
+          who++;
           const lift = kind === 'feet' ? footLift(lm) : lifts;
           for (let side = 0; side < 2; side++) {
             const ids = PARTS[kind][side]; // 0 : membre gauche de la personne, 1 : membre droit
@@ -532,9 +539,10 @@
               if (!p) continue;
               const vis = p.visibility === undefined ? 1 : p.visibility;
               if (vis < VIS_KEEP) continue;
-              x += p.x * vis;
-              y += p.y * vis;
-              n += vis;
+              const wt = kind === 'feet' && id < 29 ? vis * ANKLE : vis;
+              x += p.x * wt;
+              y += p.y * wt;
+              n += wt;
               if (vis > s) s = vis;
             }
             if (!n) continue;
@@ -546,7 +554,7 @@
             if (S.flipH) u = 1 - u;
             if (S.flipV) v = 1 - v;
             // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
-            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, side, lift: kind === 'feet' ? lift[side] : 0 });
+            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, side, who, lift: kind === 'feet' ? lift[side] : 0 });
           }
         }
         this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
@@ -698,6 +706,7 @@
         tr.vx += 0.6 * ((tr.x - ox) / dt - tr.vx);
         tr.vy += 0.6 * ((tr.y - oy) / dt - tr.vy);
         tr.lift += 0.5 * (c.lift - tr.lift);
+        tr.who = c.who;
         tr.sd += 0.3 * (c.side - tr.sd); // côté lissé : une erreur passagère du modèle ne l'inverse pas
         tr.t = now;
       }
@@ -715,7 +724,7 @@
           }
         }
         if (lost >= 0) list.splice(lost, 1);
-        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], lift: c.lift, air: false, planted: false, id: ++trackId, sd: c.side });
+        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], lift: c.lift, air: false, planted: false, id: ++trackId, sd: c.side, who: c.who });
       }
       // au-delà du plafond, on retire d'abord les suivis qui ne sont plus vus depuis le plus longtemps
       if (cap > 0 && list.length > cap) {
@@ -815,7 +824,7 @@
         tr.px = x;
         tr.py = y;
         tr.pt = now;
-        tracked.push({ id: tr.id, x: x / GW, y: y / GH, vx: tr.vx / GW, vy: tr.vy / GH, side: tr.sd > 0.5 ? 1 : 0 });
+        tracked.push({ id: tr.id, x: x / GW, y: y / GH, vx: tr.vx / GW, vy: tr.vy / GH, side: tr.sd > 0.5 ? 1 : 0, who: tr.who, planted: kind === 'feet' && tr.planted });
         if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
         pts.push(x / GW, y / GH);
         planted.push(kind === 'feet' && tr.planted);

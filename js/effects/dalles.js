@@ -8,11 +8,15 @@
   const LIVES = 5, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
   const TILES = 8; // nombre de dalles dans le petit côté de l'image
   const GREEN = 0, WARN = 1, RED = 2;
-  // Arrivée, avec la reconnaissance de pose (voir scan) :
-  const NEAR = 0.15; // un pied compte comme arrivé dès qu'il est à cette distance (en dalles) de la colonne d'arrivée
-  const BEYOND = 2; // on suit encore un pied sorti de l'image par le bord de départ ou d'arrivée, jusqu'à 2 dalles
-  const DWELL = 0.15; // durée (s) pendant laquelle tous les pieds doivent rester à l'arrivée
-  const LATE = 0.6; // délai (s) avant de réclamer les retardataires : le temps qu'un second pied suive le premier
+  // Départ et arrivée, avec la reconnaissance de pose (voir scan). Distances en dalles.
+  const NEAR = 0.25; // un pied compte comme arrivé dès qu'il est à cette distance de la colonne d'arrivée
+  const TRAIL = 0.75; // l'autre pied du même joueur peut encore traîner à cette distance derrière le premier seuil
+  const START = 1.5; // zone de départ : la première colonne et la moitié de la suivante
+  const BEYOND = 3; // on suit encore un pied sorti de l'image par le bord de départ ou d'arrivée, jusqu'à 3 dalles
+  const DWELL = 0.15; // durée (s) pendant laquelle tout le monde doit rester à l'arrivée
+  const KEEP = 0.6; // durée (s) pendant laquelle un pied perdu de vue à l'arrivée y est encore compté
+  const LATE = 0.6; // délai (s) avant de réclamer les retardataires
+  const RECENT = 0.5; // sans la reconnaissance de pose : un pied vu à l'arrivée depuis moins longtemps y est encore
 
   // Motifs, dans l'ordre des niveaux. f : colonne comptée depuis l'arrivée (la ligne part de
   // l'arrivée et vient à la rencontre du joueur), r : rangée, k : numéro du pas, n : nombre de
@@ -90,7 +94,9 @@
       let level = 1, lives = LIVES, best = 0, dir = 1; // dir = 1 : le joueur va de gauche à droite
       let phase = 'ready', timer = 0, armed = false, count = COUNT, k = -1, stepT = 0, pat = PATTERNS[0];
       let left = false, inv = 0, pause = 0, time = 0, quiet = 0, globalChange = 0, mark = null, waiting = false;
-      let dwell = 0, late = 0, lit = false; // voir update
+      let dwell = 0, late = 0, lit = false, goalSeen = -9; // voir update
+      const gone = new Map(); // pieds vus à l'arrivée : identifiant -> dernier instant où il y a été vu (voir scan)
+      const front = [], rear = []; // par personne : son pied le plus avancé et son pied le plus en retard
 
       const startCol = () => (dir > 0 ? 0 : cols - 1), goalCol = () => (dir > 0 ? cols - 1 : 0);
       // Durée d'un pas de la ligne : 0,6 s au premier niveau, un peu moins à chaque niveau, jamais sous 0,4 s.
@@ -119,6 +125,8 @@
         k = -1;
         waiting = lit = false;
         dwell = late = 0;
+        goalSeen = -9;
+        gone.clear();
         // au-delà des dix motifs, on tire au sort parmi les plus difficiles
         pat = level <= PATTERNS.length ? PATTERNS[level - 1] : PATTERNS[2 + Math.floor(FLP.rand(PATTERNS.length - 2))];
         globalChange = time;
@@ -157,23 +165,45 @@
       // Parcourt les cellules de détection actives : compte les pieds sur le rouge, à l'arrivée, au départ,
       // et ceux qui sont encore ailleurs qu'à l'arrivée (`others` : les coéquipiers pas encore arrivés).
       function scan(motion) {
-        const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0, others: 0, feet: 0, goalFeet: 0, startFeet: 0 };
+        const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0, others: 0, byPose: false, startFeet: 0, wayFeet: 0, in: 0, out: 0 };
         // Avec la reconnaissance de pose, le départ et l'arrivée se jugent sur la position exacte de chaque
         // pied suivi, posé ou non, et non sur les cellules allumées autour de lui : ce disque déborde sur la
-        // colonne voisine (un joueur arrivé passait pour encore en chemin) et il est coupé au bord de
-        // l'image (un joueur qui dépasse la ligne d'arrivée et sort de l'image n'était plus vu du tout).
-        // Les pieds sortis par le haut ou le bas de l'image, ou trop loin, sont ceux de spectateurs.
+        // colonne voisine et il est coupé au bord de l'image.
+        //  - Un pied sorti de l'image par le bord de départ ou d'arrivée compte encore (BEYOND) : on dépasse
+        //    souvent la ligne. Ceux qui sortent par le haut ou le bas sont des spectateurs.
+        //  - L'arrivée se juge par personne : un joueur est arrivé quand son pied le plus avancé est sur la
+        //    colonne d'arrivée et que l'autre ne traîne pas loin derrière (TRAIL). Exiger les deux pieds en
+        //    plein sur la colonne refusait le joueur arrêté à cheval sur son bord.
+        //  - Au bord de l'image, le modèle perd souvent le joueur de vue (il sort du champ de la caméra) : un
+        //    pied disparu alors qu'il était à l'arrivée y reste compté un court instant (KEEP).
         if (pose) {
-          const far = BEYOND / cols;
+          const far = BEYOND / cols, G = cols - 1 - NEAR;
+          front.length = rear.length = 0;
+          let live = 0;
           for (const t of motion.tracked) {
-            if (t.y < 0 || t.y > 1 || t.x < -far || t.x > 1 + far) continue;
-            out.feet++;
+            if (t.y < -0.05 || t.y > 1.05 || t.x < -far || t.x > 1 + far) continue;
+            live++;
             const d = (dir > 0 ? t.x : 1 - t.x) * cols; // distance au bord de départ, en dalles
-            if (d >= cols - 1 - NEAR) out.goalFeet++;
-            else if (d < 1) out.startFeet++;
+            if (d < START) out.startFeet++;
+            if (d < G) out.wayFeet++;
+            if (d >= G) gone.set(t.id, time);
+            else gone.delete(t.id);
+            const p = t.who | 0;
+            if (front[p] === undefined || d > front[p]) front[p] = d;
+            if (rear[p] === undefined || d < rear[p]) rear[p] = d;
           }
+          for (let p = 0; p < front.length; p++) {
+            if (front[p] === undefined) continue;
+            if (front[p] >= G && rear[p] >= G - TRAIL) out.in++;
+            else out.out++;
+          }
+          // pieds perdus de vue à l'arrivée : comptés tant qu'aucune personne vue n'y est déjà
+          for (const [id, t0] of gone) {
+            if (time - t0 > KEEP) gone.delete(id);
+            else if (t0 < time && !out.in) out.in = 1;
+          }
+          out.byPose = live > 0 || out.in > 0;
         }
-        if (time - globalChange < grace()) return out;
         const feet = motion.computeFeet();
         // Avec la reconnaissance de pose, un pied est sur le rouge si son point exact s'y trouve, et s'il
         // est posé : le disque de cellules qui l'entoure déborde sur les dalles voisines, et l'on ne
@@ -245,7 +275,7 @@
           if (phase === 'ready') {
             timer += dt;
             // le compte à rebours démarre dès que quelqu'un est sur la colonne de départ
-            if (!armed && ((s.feet ? s.startFeet > 0 : s.start >= 2) || timer > WAIT)) armed = true;
+            if (!armed && ((s.byPose ? s.startFeet > 0 : s.start >= 2) || timer > WAIT)) armed = true;
             if (!armed) return;
             const before = Math.ceil(count);
             count -= dt;
@@ -273,21 +303,28 @@
             if (k >= 0) FLP.sound.play(220, 0.05, 'square', 0.04);
           }
           if (s.red >= 2 && inv <= 0) return hurt(s.rc, s.rr);
-          // L'arrivée ne compte que si l'on a vu quelqu'un quitter le départ après le signal :
-          // traverser pendant le compte à rebours et attendre de l'autre côté ne marche pas.
-          if (s.feet ? s.startFeet > 0 : s.start >= 2) left = true;
+          // L'arrivée ne compte que si l'on a vu quelqu'un en chemin après le signal (au départ ou sur le
+          // damier) : traverser pendant le compte à rebours et attendre de l'autre côté ne marche pas.
+          if (s.byPose ? s.wayFeet > 0 : s.start >= 2 || s.others >= 2) left = true;
           // À plusieurs, on attend que plus personne ne soit en chemin (ni resté au départ).
-          // Avec la reconnaissance de pose : au moins un pied à l'arrivée et aucun ailleurs, pendant DWELL
-          // sans interruption. Ce court délai remplace l'attente d'un pied posé : il écarte le pied avant
-          // qui arrive un instant avant l'autre, sans faire attendre le joueur qui atterrit d'un saut.
-          const some = s.feet ? s.goalFeet > 0 : s.goal >= 2;
-          const others = s.feet ? s.goalFeet < s.feet : s.others >= 2;
+          let some, others;
+          if (s.byPose) {
+            // au moins un joueur à l'arrivée et aucun ailleurs, pendant DWELL sans interruption
+            some = s.in > 0;
+            others = s.out > 0;
+          } else {
+            // Sans la reconnaissance de pose, seul un pied qui bouge est vu : le joueur qui s'arrête à
+            // l'arrivée disparaît. On retient donc un instant qu'un pied y a été vu (RECENT).
+            if (s.goal >= 2) goalSeen = time;
+            some = time - goalSeen < RECENT;
+            others = s.others >= 2;
+          }
           const ok = left && timer > 1;
           lit = some;
           dwell = some && !others ? dwell + dt : 0;
           late = some && others ? late + dt : 0;
-          waiting = ok && late > (s.feet ? LATE : 0);
-          if (ok && dwell >= (s.feet ? DWELL : 0) && dwell > 0) arrived();
+          waiting = ok && late > (s.byPose ? LATE : 0);
+          if (ok && dwell > 0 && dwell >= (s.byPose ? DWELL : 0)) arrived();
         },
         draw(ctx) {
           ctx.fillStyle = '#0b2b14';

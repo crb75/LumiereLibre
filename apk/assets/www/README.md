@@ -98,7 +98,8 @@ plus être prise pour un joueur. Le modèle se charge au premier jeu lancé (une
 disque) ; son état est indiqué dans **Caméra & calibration**, avec la durée et la cadence des analyses.
 Pendant un jeu, l'aperçu caméra de ce panneau montre le squelette vu par le modèle : vert pour les points
 bien visibles, orange pour les douteux, rouge pour ceux qu'il devine. Chaque main et chaque pied y est un
-seul point, plus gros, placé là où le jeu le situe, avec son pourcentage de confiance (en rouge, le jeu
+seul point, plus gros, placé là où le jeu le situe (pour un pied : entre le talon et la pointe, qui touchent
+le sol, plutôt qu'à la cheville, que la caméra voit se projeter plus loin), avec son pourcentage de confiance (en rouge, le jeu
 l'ignore). Avec l'affichage de la détection (`D`), un
 cercle blanc entoure chaque main ou pied suivi (en pointillés s'il vient d'être perdu de vue), les cellules actives sont en bleu clair (mains) ou en
 rouge (pieds), et une ligne en bas de l'image dit ce qui commande le jeu : la reconnaissance de pose (avec le
@@ -356,16 +357,29 @@ rouge. Une fois arrivé, on repart dans l'autre sens : la ligne vient alors de l
 départ et d'arrivée ne deviennent jamais rouges. Il faut partir après le signal : une traversée faite
 pendant le compte à rebours ne compte pas. Tant que personne n'est arrivé, le motif recommence.
 
-À plusieurs, on joue en équipe : la traversée n'est validée que lorsque **tout le monde** est arrivé, les
-deux pieds sur la colonne d'arrivée. Tant qu'un pied est vu ailleurs (un coéquipier encore en chemin ou
+À plusieurs, on joue en équipe : la traversée n'est validée que lorsque **tout le monde** est arrivé, sur
+la colonne d'arrivée. Tant qu'un pied est vu ailleurs (un coéquipier encore en chemin ou
 resté au départ, mais aussi un spectateur debout sur l'image), le message « Tout le monde doit arriver ! »
 s'affiche et la ligne continue de passer. Les vies sont communes. Sans la reconnaissance de pose, seul un
 pied qui bouge est vu : un coéquipier immobile n'est pas attendu.
 
-Avec la reconnaissance de pose, l'arrivée se juge sur le point exact de chaque pied, posé ou non : elle est
-validée dès que tous les pieds vus sont restés un court instant (0,15 s) sur la colonne d'arrivée, ou au-delà
-si l'on a dépassé le bord de l'image. Il n'est donc pas nécessaire de s'immobiliser. La colonne d'arrivée
-s'éclaire dès qu'un pied y est vu. Les pieds sortis de l'image par le haut ou le bas sont ignorés.
+Avec la reconnaissance de pose, le départ et l'arrivée se jugent sur le point exact de chaque pied, posé ou
+non :
+
+- le compte à rebours démarre dès qu'un pied est vu dans la zone de départ (la première colonne et la moitié
+  de la suivante, ou juste derrière le bord de l'image) ;
+- un joueur est arrivé quand son pied le plus avancé est sur la colonne d'arrivée (ou au-delà, s'il a dépassé
+  le bord de l'image) et que l'autre ne traîne pas à plus de trois quarts de dalle derrière. On peut donc
+  s'arrêter à cheval sur le bord de la colonne, et il n'est pas nécessaire de s'immobiliser ;
+- la traversée est validée dès que tout le monde est resté ainsi un court instant (0,15 s) ;
+- un joueur que le modèle perd de vue alors qu'il était à l'arrivée (il sort souvent du champ de la caméra à
+  cet endroit) y reste compté un peu plus d'une demi-seconde ;
+- la colonne d'arrivée s'éclaire dès qu'un joueur y est vu ;
+- les pieds sortis de l'image par le haut ou le bas sont ignorés.
+
+Il suffit d'avoir été vu en chemin après le signal, au départ ou sur le damier, pour que l'arrivée compte.
+Sans la reconnaissance de pose, un pied vu à l'arrivée y est encore compté une demi-seconde : le joueur qui
+s'y arrête, et que la caméra ne voit donc plus bouger, est validé quand même.
 
 Chaque traversée fait monter d'un niveau, avec un motif plus compliqué et un rythme un peu plus rapide :
 une ligne, deux lignes, trois lignes, une diagonale, un chevron, une ligne croisée par une autre qui
