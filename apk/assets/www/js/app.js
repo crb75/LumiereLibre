@@ -8,6 +8,7 @@
   let W = 0, H = 0;
   let index = 0, current = null;
   let menuOpen = true, settingsOpen = false, mire = false, debug = false;
+  const FRAME_TOP = 0.45; // au sol, le haut de l'image projetée doit être sous cette hauteur de l'aperçu caméra
   let mouse = false; // la souris simule-t-elle un mouvement ? (essai sans caméra ; jamais mémorisé)
   let rotateTimer = 0;
 
@@ -296,15 +297,34 @@
       pctx.fillStyle = '#04201c';
       pctx.fillText(String(i + 1), x, y + 0.5);
     });
+    // Aide au cadrage, au sol : un joueur debout sur l'image projetée dépasse au-dessus d'elle dans le
+    // champ de la caméra, d'une demi-hauteur d'aperçu environ (mesuré sur un enregistrement réel). Le
+    // haut de l'image projetée doit donc rester sous la ligne en pointillés, sinon les têtes sont coupées
+    // et le modèle ne reconnaît plus les joueurs.
+    const top = Math.min(...q.map((p) => p[1]));
+    const tooHigh = S.pose && S.surface === 'sol' && top < FRAME_TOP - 0.05;
+    if (tooHigh) {
+      pctx.strokeStyle = '#ffa94d';
+      pctx.setLineDash([6, 5]);
+      pctx.beginPath();
+      pctx.moveTo(0, FRAME_TOP * ph);
+      pctx.lineTo(pw, FRAME_TOP * ph);
+      pctx.stroke();
+      pctx.setLineDash([]);
+      pctx.font = '700 11px system-ui, sans-serif';
+      pctx.textBaseline = 'bottom';
+      pctx.lineWidth = 3;
+      pctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      pctx.fillStyle = '#ffa94d';
+      pctx.strokeText('image projetée : sous cette ligne', pw / 2, FRAME_TOP * ph - 3);
+      pctx.fillText('image projetée : sous cette ligne', pw / 2, FRAME_TOP * ph - 3);
+    }
     drawSkeletons(pw, ph);
     $('activity').textContent = M.status === 'ok' ? `Caméra : ${v.videoWidth} × ${v.videoHeight} · Activité : ${Math.round(M.activity * 100)} %` : '';
     const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.track ? `, ${M.track === 'feet' ? 'pieds' : 'mains'} situés dans ${Math.round(M.poseSure * 100)} % des analyses` : '') + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
-    // Au sol, un joueur debout sur l'image dépasse au-dessus d'elle dans le champ de la caméra : si l'image
-    // projetée arrive trop près du haut du champ, sa tête est coupée et le modèle ne le reconnaît plus.
-    const top = Math.min(...S.quad.map((p) => p[1]));
-    $('frameWarn').textContent = S.pose && S.surface === 'sol' && top < 0.3
-      ? `⚠ L'image projetée arrive à ${Math.round(top * 100)} % du haut du champ de la caméra : un joueur debout au fond aura la tête, voire le buste, hors champ, et ne sera pas reconnu. Relevez ou reculez la caméra pour que l'image projetée occupe le bas de l'aperçu.`
+    $('frameWarn').textContent = tooHigh
+      ? `⚠ Cadrage : le haut de l'image projetée est à ${Math.round(top * 100)} % du haut de l'aperçu. Les joueurs debout dessus ont la tête, voire le buste, hors champ, et ne sont pas reconnus. Inclinez la caméra vers le haut (ou reculez-la) jusqu'à ce que toute l'image projetée soit sous la ligne orange en pointillés, son bord le plus proche tout en bas de l'aperçu. Refaites ensuite la calibration des coins.`
       : '';
   }
 

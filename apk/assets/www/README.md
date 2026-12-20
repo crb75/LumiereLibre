@@ -35,9 +35,10 @@ demande un appareil assez puissant. Les détails sont dans [`apk/README.md`](apk
 1. Branchez le vidéoprojecteur et pointez-le vers le sol ou le mur.
 2. Placez la webcam près du projecteur, de façon à ce qu'elle voie toute l'image projetée. Pour les jeux au
    sol, elle doit aussi voir **les joueurs en entier, tête comprise**, où qu'ils se tiennent sur l'image :
-   l'image projetée doit donc occuper le bas du champ de la caméra, avec de la place au-dessus pour les
-   corps. Si elle arrive près du haut de l'aperçu, relevez ou reculez la caméra (le panneau de réglages
-   le signale).
+   l'image projetée doit donc occuper la moitié basse du champ de la caméra, son bord le plus proche tout
+   en bas de l'aperçu, avec la moitié haute libre pour les corps. Si elle monte plus haut, le panneau de
+   réglages le signale et trace dans l'aperçu une ligne orange en pointillés : inclinez la caméra vers le
+   haut, ou reculez-la, jusqu'à ce que toute l'image projetée soit sous cette ligne.
 3. Ouvrez la page sur l'écran du projecteur, passez en plein écran (`F`).
 4. Ouvrez **Caméra & calibration** (`C`), cochez **Afficher la mire**, puis faites glisser les poignées 1 à 4
    sur les quatre coins numérotés visibles dans l'aperçu caméra.
