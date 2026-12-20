@@ -362,6 +362,11 @@ resté au départ, mais aussi un spectateur debout sur l'image), le message « T
 s'affiche et la ligne continue de passer. Les vies sont communes. Sans la reconnaissance de pose, seul un
 pied qui bouge est vu : un coéquipier immobile n'est pas attendu.
 
+Avec la reconnaissance de pose, l'arrivée se juge sur le point exact de chaque pied, posé ou non : elle est
+validée dès que tous les pieds vus sont restés un court instant (0,15 s) sur la colonne d'arrivée, ou au-delà
+si l'on a dépassé le bord de l'image. Il n'est donc pas nécessaire de s'immobiliser. La colonne d'arrivée
+s'éclaire dès qu'un pied y est vu. Les pieds sortis de l'image par le haut ou le bas sont ignorés.
+
 Chaque traversée fait monter d'un niveau, avec un motif plus compliqué et un rythme un peu plus rapide :
 une ligne, deux lignes, trois lignes, une diagonale, un chevron, une ligne croisée par une autre qui
 descend, deux lignes en tenaille, une ligne qui avance et recule, puis une pluie de dalles isolées (orange

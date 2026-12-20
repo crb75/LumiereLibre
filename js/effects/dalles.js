@@ -8,6 +8,11 @@
   const LIVES = 5, PAUSE = 8, COUNT = 3, WAIT = 10, INVULN = 2;
   const TILES = 8; // nombre de dalles dans le petit côté de l'image
   const GREEN = 0, WARN = 1, RED = 2;
+  // Arrivée, avec la reconnaissance de pose (voir scan) :
+  const NEAR = 0.15; // un pied compte comme arrivé dès qu'il est à cette distance (en dalles) de la colonne d'arrivée
+  const BEYOND = 2; // on suit encore un pied sorti de l'image par le bord de départ ou d'arrivée, jusqu'à 2 dalles
+  const DWELL = 0.15; // durée (s) pendant laquelle tous les pieds doivent rester à l'arrivée
+  const LATE = 0.6; // délai (s) avant de réclamer les retardataires : le temps qu'un second pied suive le premier
 
   // Motifs, dans l'ordre des niveaux. f : colonne comptée depuis l'arrivée (la ligne part de
   // l'arrivée et vient à la rencontre du joueur), r : rangée, k : numéro du pas, n : nombre de
@@ -85,6 +90,7 @@
       let level = 1, lives = LIVES, best = 0, dir = 1; // dir = 1 : le joueur va de gauche à droite
       let phase = 'ready', timer = 0, armed = false, count = COUNT, k = -1, stepT = 0, pat = PATTERNS[0];
       let left = false, inv = 0, pause = 0, time = 0, quiet = 0, globalChange = 0, mark = null, waiting = false;
+      let dwell = 0, late = 0, lit = false; // voir update
 
       const startCol = () => (dir > 0 ? 0 : cols - 1), goalCol = () => (dir > 0 ? cols - 1 : 0);
       // Durée d'un pas de la ligne : 0,6 s au premier niveau, un peu moins à chaque niveau, jamais sous 0,4 s.
@@ -111,7 +117,8 @@
         armed = false;
         count = COUNT;
         k = -1;
-        waiting = false;
+        waiting = lit = false;
+        dwell = late = 0;
         // au-delà des dix motifs, on tire au sort parmi les plus difficiles
         pat = level <= PATTERNS.length ? PATTERNS[level - 1] : PATTERNS[2 + Math.floor(FLP.rand(PATTERNS.length - 2))];
         globalChange = time;
@@ -150,7 +157,22 @@
       // Parcourt les cellules de détection actives : compte les pieds sur le rouge, à l'arrivée, au départ,
       // et ceux qui sont encore ailleurs qu'à l'arrivée (`others` : les coéquipiers pas encore arrivés).
       function scan(motion) {
-        const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0, others: 0 };
+        const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0, others: 0, feet: 0, goalFeet: 0, startFeet: 0 };
+        // Avec la reconnaissance de pose, le départ et l'arrivée se jugent sur la position exacte de chaque
+        // pied suivi, posé ou non, et non sur les cellules allumées autour de lui : ce disque déborde sur la
+        // colonne voisine (un joueur arrivé passait pour encore en chemin) et il est coupé au bord de
+        // l'image (un joueur qui dépasse la ligne d'arrivée et sort de l'image n'était plus vu du tout).
+        // Les pieds sortis par le haut ou le bas de l'image, ou trop loin, sont ceux de spectateurs.
+        if (pose) {
+          const far = BEYOND / cols;
+          for (const t of motion.tracked) {
+            if (t.y < 0 || t.y > 1 || t.x < -far || t.x > 1 + far) continue;
+            out.feet++;
+            const d = (dir > 0 ? t.x : 1 - t.x) * cols; // distance au bord de départ, en dalles
+            if (d >= cols - 1 - NEAR) out.goalFeet++;
+            else if (d < 1) out.startFeet++;
+          }
+        }
         if (time - globalChange < grace()) return out;
         const feet = motion.computeFeet();
         // Avec la reconnaissance de pose, un pied est sur le rouge si son point exact s'y trouve, et s'il
@@ -223,7 +245,7 @@
           if (phase === 'ready') {
             timer += dt;
             // le compte à rebours démarre dès que quelqu'un est sur la colonne de départ
-            if (!armed && (s.start >= 2 || timer > WAIT)) armed = true;
+            if (!armed && ((s.feet ? s.startFeet > 0 : s.start >= 2) || timer > WAIT)) armed = true;
             if (!armed) return;
             const before = Math.ceil(count);
             count -= dt;
@@ -253,11 +275,19 @@
           if (s.red >= 2 && inv <= 0) return hurt(s.rc, s.rr);
           // L'arrivée ne compte que si l'on a vu quelqu'un quitter le départ après le signal :
           // traverser pendant le compte à rebours et attendre de l'autre côté ne marche pas.
-          if (s.start >= 2) left = true;
+          if (s.feet ? s.startFeet > 0 : s.start >= 2) left = true;
           // À plusieurs, on attend que plus personne ne soit en chemin (ni resté au départ).
-          const there = s.goal >= 2 && left && timer > 1;
-          waiting = there && s.others >= 2;
-          if (there && !waiting) arrived();
+          // Avec la reconnaissance de pose : au moins un pied à l'arrivée et aucun ailleurs, pendant DWELL
+          // sans interruption. Ce court délai remplace l'attente d'un pied posé : il écarte le pied avant
+          // qui arrive un instant avant l'autre, sans faire attendre le joueur qui atterrit d'un saut.
+          const some = s.feet ? s.goalFeet > 0 : s.goal >= 2;
+          const others = s.feet ? s.goalFeet < s.feet : s.others >= 2;
+          const ok = left && timer > 1;
+          lit = some;
+          dwell = some && !others ? dwell + dt : 0;
+          late = some && others ? late + dt : 0;
+          waiting = ok && late > (s.feet ? LATE : 0);
+          if (ok && dwell >= (s.feet ? DWELL : 0) && dwell > 0) arrived();
         },
         draw(ctx) {
           ctx.fillStyle = '#0b2b14';
@@ -266,7 +296,9 @@
           for (let c = 0; c < cols; c++)
             for (let r = 0; r < rows; r++) {
               const v = state[c * rows + r];
-              ctx.fillStyle = v === RED ? '#e03131' : v === WARN ? '#f08c00' : (c + r) % 2 ? '#2f9e44' : '#2b9140';
+              // la colonne d'arrivée s'éclaire dès qu'un pied y est vu : on sait que l'arrivée est bien prise en compte
+              const here = lit && phase === 'run' && c === goalCol();
+              ctx.fillStyle = v === RED ? '#e03131' : v === WARN ? '#f08c00' : here ? '#69db7c' : (c + r) % 2 ? '#2f9e44' : '#2b9140';
               ctx.fillRect(c * cw + gap, r * ch + gap, cw - 2 * gap, ch - 2 * gap);
             }
           // arrivée : bande à damier sur le bord ; départ : bande blanche
