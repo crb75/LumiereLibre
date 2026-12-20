@@ -16,23 +16,44 @@
     const v = Math.sin(f * 12.9898 + r * 78.233 + q * 37.719) * 43758.5453;
     return v - Math.floor(v);
   };
+  // Écart entre deux lignes qui se suivent : assez de dalles vertes pour se poser entre les deux.
+  // Six colonnes d'écart au moins, soit cinq dalles vertes entre deux lignes.
+  const gap = (n) => Math.max(6, Math.round(n / 2));
+  // Une ligne ne fait jamais plus d'une dalle d'épaisseur, et deux lignes ne sont jamais côte à côte.
   const PATTERNS = [
     { name: 'Une ligne', period: (n) => n + 1, at: (f, r, k) => (f === k ? RED : GREEN) },
     { name: 'Une ligne', period: (n) => n + 1, at: (f, r, k) => (f === k ? RED : GREEN) },
-    { name: 'Deux lignes', period: (n) => n + 5, at: (f, r, k) => (f === k || f === k - 4 ? RED : GREEN) },
-    { name: 'Ligne épaisse', period: (n) => n + 2, at: (f, r, k) => (f === k || f === k - 1 ? RED : GREEN) },
+    { name: 'Deux lignes', period: (n) => n + gap(n) + 1, at: (f, r, k, n) => (f === k || f === k - gap(n) ? RED : GREEN) },
+    {
+      name: 'Trois lignes', period: (n) => n + 2 * gap(n) + 1,
+      at: (f, r, k, n) => (f === k || f === k - gap(n) || f === k - 2 * gap(n) ? RED : GREEN),
+    },
     { name: 'Diagonale', period: (n, rows) => n + rows, at: (f, r, k) => (f === k - r ? RED : GREEN) },
     {
       name: 'Chevron', period: (n, rows) => n + rows / 2 + 1,
       at: (f, r, k, n, rows) => (f === k - Math.abs(r - Math.floor((rows - 1) / 2)) ? RED : GREEN),
     },
     { name: 'Croisement', period: (n) => n + 1, at: (f, r, k, n, rows) => (f === k || r === k % rows ? RED : GREEN) },
-    { name: 'Tenaille', period: (n) => n + 1, at: (f, r, k, n) => (f === k || f === n - 1 - k ? RED : GREEN) },
-    { name: 'Damier', blink: true, period: (n) => n + 3, at: (f, r, k) => (f <= k && f >= k - 2 && (f + r + k) % 2 === 0 ? RED : GREEN) },
     {
-      // des dalles isolées s'allument en plus de la ligne : orange un pas avant de devenir rouges
+      // la seconde ligne part de façon à croiser la première sur une même colonne, jamais sur deux voisines
+      name: 'Tenaille', period: (n) => n + 1,
+      at: (f, r, k, n) => (f === k || f === n - (n % 2) - k ? RED : GREEN),
+    },
+    {
+      // la ligne avance de quatre colonnes, recule de deux, et ainsi de suite
+      name: 'Va-et-vient', period: (n) => 2 * n + 2,
+      at: (f, r, k) => (f === k - 2 * Math.floor(k / 4) ? RED : GREEN),
+    },
+    {
+      // Des dalles isolées s'allument en plus de la ligne : orange un pas avant de devenir rouges.
+      // Elles sont prises une case sur deux dans chaque sens, donc jamais voisines, et jamais à côté de la ligne.
       name: 'Pluie', period: (n) => n + 1,
-      at: (f, r, k) => (f === k ? RED : hash(f, r, Math.floor(k / 2)) < 0.14 ? (k % 2 ? RED : WARN) : GREEN),
+      at: (f, r, k) => {
+        if (f === k) return RED;
+        const q = Math.floor(k / 2);
+        if ((f + q) % 2 || (r + q) % 2 || Math.abs(f - 2 * q) < 2 || Math.abs(f - 2 * q - 1) < 2) return GREEN;
+        return hash(f, r, q) < 0.4 ? (k % 2 ? RED : WARN) : GREEN;
+      },
     },
   ];
 
@@ -49,20 +70,17 @@
       // dalles à peu près carrées, TILES dans la hauteur de l'image : 14 colonnes sur 8 rangées en 16:9
       const cols = Math.max(TILES, Math.round(w / (S / TILES))), rows = Math.max(3, Math.round(h / (w / cols)));
       const cw = w / cols, ch = h / rows, n = cols - 2;
-      // Avec la reconnaissance de pose, pas de rémanence : une dalle devient dangereuse après un court
-      // temps de réaction (REACT) et redevient verte dès que la ligne la quitte.
-      // Sans elle, une dalle qui change de couleur est vue par la caméra comme un mouvement : on ignore
-      // alors ce qui s'y passe pendant le délai GRACE (le temps que la détection retombe), et la dalle
-      // que la ligne quitte reste rouge pendant ce même délai, pour qu'on ne puisse pas franchir la
-      // ligne en marchant juste derrière elle.
+      // Une dalle devient dangereuse un court instant après être devenue rouge (REACT, le temps de
+      // réagir) et redevient verte dès que la ligne la quitte : la ligne ne fait qu'une dalle d'épaisseur.
+      // Sans la reconnaissance de pose, une dalle qui change de couleur est vue par la caméra comme un
+      // mouvement : on ignore alors ce qui s'y passe pendant le délai GRACE (le temps que la détection retombe).
       const REACT = 0.15, GRACE = 0.3 + FLP.settings.persist;
       let pose = false; // la reconnaissance de pose commande-t-elle le jeu ? (mis à jour à chaque image)
-      const grace = () => (pose ? REACT : GRACE), hold = () => (pose ? 0 : GRACE);
-      const state = [], since = [], release = [];
+      const grace = () => (pose ? REACT : GRACE);
+      const state = [], since = [];
       for (let i = 0; i < cols * rows; i++) {
         state.push(GREEN);
         since.push(0);
-        release.push(0);
       }
       let level = 1, lives = LIVES, best = 0, dir = 1; // dir = 1 : le joueur va de gauche à droite
       let phase = 'ready', timer = 0, armed = false, count = COUNT, k = -1, stepT = 0, pat = PATTERNS[0];
@@ -70,9 +88,7 @@
 
       const startCol = () => (dir > 0 ? 0 : cols - 1), goalCol = () => (dir > 0 ? cols - 1 : 0);
       // Durée d'un pas de la ligne : 0,6 s au premier niveau, un peu moins à chaque niveau, jamais sous 0,4 s.
-      // Un motif dont les dalles se rallument aussitôt éteintes (`blink`) doit rester plus lent quand les
-      // dalles tardent à s'éteindre (voir hold) : à un rythme plus serré elles ne s'éteindraient jamais.
-      const stepDur = () => Math.max(0.4, pat.blink ? hold() + 0.1 : 0, 0.6 - 0.027 * (level - 1));
+      const stepDur = () => Math.max(0.4, 0.6 - 0.027 * (level - 1));
 
       function setCells() {
         const p = phase === 'run' && k >= 0 ? pat : null;
@@ -82,25 +98,10 @@
             const f = dir > 0 ? cols - 2 - c : c - 1;
             const v = p && c > 0 && c < cols - 1 ? p.at(f, r, k, n, rows) : GREEN;
             const i = c * rows + r;
-            if (state[i] === v) release[i] = 0;
-            else if (p && state[i] === RED && hold() > 0) {
-              // Sans la reconnaissance de pose, une dalle rouge ne s'éteint qu'après ce délai. Sinon, comme la
-              // dalle voisine qui s'allume n'est pas encore dangereuse, on pourrait franchir la ligne sans sauter.
-              if (!release[i]) release[i] = time + hold();
-            } else {
+            if (state[i] !== v) {
               state[i] = v;
               since[i] = time;
-              release[i] = 0;
             }
-          }
-      }
-
-      function releaseCells() {
-        for (let i = 0; i < state.length; i++)
-          if (release[i] && time >= release[i]) {
-            state[i] = GREEN;
-            since[i] = time;
-            release[i] = 0;
           }
       }
 
@@ -152,6 +153,23 @@
         const out = { red: 0, rc: 0, rr: 0, goal: 0, start: 0, moving: 0, others: 0 };
         if (time - globalChange < grace()) return out;
         const feet = motion.computeFeet();
+        // Avec la reconnaissance de pose, un pied est sur le rouge si son point exact s'y trouve, et s'il
+        // est posé : le disque de cellules qui l'entoure déborde sur les dalles voisines, et l'on ne
+        // pourrait pas se poser juste à côté d'une ligne.
+        const exact = pose && motion.points.feet.length > 0;
+        if (exact) {
+          const pts = motion.points.feet, down = motion.planted;
+          for (let j = 0; j < down.length; j++) {
+            if (!down[j]) continue; // pied en l'air : il passe par-dessus
+            const c = Math.min(cols - 1, Math.floor(pts[2 * j] * cols)), r = Math.min(rows - 1, Math.floor(pts[2 * j + 1] * rows));
+            const i = c * rows + r;
+            if (state[i] === RED && time - since[i] > grace()) {
+              out.red = 2;
+              out.rc = c;
+              out.rr = r;
+            }
+          }
+        }
         const g = motion.grid, gw = motion.gw, gh = motion.gh;
         const gc = goalCol(), sc = startCol();
         for (let y = 0; y < gh; y++)
@@ -169,7 +187,7 @@
               out.others++;
             if (!feet[y * gw + x]) continue; // haut du corps, pied en l'air : ignoré
             // on ne compte que le cœur des dalles : un changement de couleur déborde un peu sur ses voisines
-            if (state[i] === RED && time - since[i] > grace() && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8) {
+            if (!exact && state[i] === RED && time - since[i] > grace() && ux > 0.2 && ux < 0.8 && uy > 0.2 && uy < 0.8) {
               out.red++;
               out.rc = c;
               out.rr = r;
@@ -225,7 +243,6 @@
 
           timer += dt;
           stepT += dt;
-          releaseCells();
           if (stepT >= stepDur()) {
             stepT = 0;
             // deux pas de répit, puis le motif recommence tant que personne n'est arrivé

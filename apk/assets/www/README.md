@@ -123,7 +123,9 @@ n'apparaît que lorsque la reconnaissance de pose commande le jeu.
   se détacher sur l'image, donc un peu plus loin que son aplomb si la caméra est de biais ;
 - la caméra ne voit pas la hauteur : un pied qui enjambe un obstacle passe « au-dessus » de lui dans l'image.
   Dans les jeux où il ne faut pas marcher quelque part (Le sol est de la lave, Saute-dalles, La montre),
-  seuls les **pieds posés** comptent donc : ceux qui n'ont presque pas bougé depuis un dixième de seconde.
+  seuls les **pieds posés** comptent donc : ceux qui n'ont presque pas bougé depuis un dixième de seconde,
+  et que le squelette en trois dimensions du modèle ne montre pas plus hauts que l'autre pied (une dizaine
+  de centimètres pour un adulte). Un pied levé ne compte donc pas, même tenu immobile en l'air.
   Avec l'affichage de la détection, ils sont cerclés de jaune, les pieds en mouvement de blanc ;
 - le modèle reconnaît mieux une personne vue en entier, assez grande dans l'image et correctement éclairée ;
 - il demande un ordinateur avec accélération graphique pour rester fluide.
@@ -357,18 +359,24 @@ s'affiche et la ligne continue de passer. Les vies sont communes. Sans la reconn
 pied qui bouge est vu : un coéquipier immobile n'est pas attendu.
 
 Chaque traversée fait monter d'un niveau, avec un motif plus compliqué et un rythme un peu plus rapide :
-une ligne, deux lignes, une ligne épaisse de deux dalles, une diagonale, un chevron, une ligne croisée par
-une autre qui descend, deux lignes en tenaille, un damier qui clignote, puis une pluie de dalles isolées
-(orange un temps avant de virer au rouge). Au-delà du niveau 10, les motifs sont tirés au sort.
+une ligne, deux lignes, trois lignes, une diagonale, un chevron, une ligne croisée par une autre qui
+descend, deux lignes en tenaille, une ligne qui avance et recule, puis une pluie de dalles isolées (orange
+un temps avant de virer au rouge). Au-delà du niveau 10, les motifs sont tirés au sort.
+
+Une ligne ne fait jamais plus d'une dalle d'épaisseur. Quand plusieurs lignes se suivent, elles sont
+séparées par cinq dalles vertes au moins (trois auparavant) : on a la place de se poser
+entre deux sauts.
 
 Poser le pied sur du rouge coûte une vie (5 vies), suivie de 2 secondes d'immunité. Comme pour la lave,
 seuls les pieds comptent. Une dalle n'est dangereuse qu'un court instant après être devenue rouge (0,15 s,
-le temps de réagir), et elle redevient verte dès que la ligne la quitte.
+le temps de réagir), et elle redevient verte dès que la ligne la quitte. Avec la reconnaissance de pose,
+un pied est sur le rouge quand son point (le point rouge de visée, touche `P`) est dans une dalle rouge et
+que ce pied est posé : on peut se poser tout contre une ligne, et un pied en l'air passe par-dessus.
 
 Sans la reconnaissance de pose, le changement de couleur d'une dalle serait pris pour un mouvement : la
-dalle n'est alors dangereuse qu'après un délai plus long, qui s'allonge avec le réglage de rémanence, et la
-dalle que la ligne vient de quitter reste rouge pendant ce même délai, pour qu'on ne puisse pas passer en
-marchant juste derrière la ligne.
+dalle n'est alors dangereuse qu'après un délai plus long, qui s'allonge avec le réglage de rémanence. Le
+jeu est moins strict dans ce mode : en marchant juste derrière la ligne au moment où elle avance, on peut
+passer sans sauter.
 
 ## La montre
 

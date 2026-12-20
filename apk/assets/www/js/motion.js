@@ -56,10 +56,13 @@
   const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
   // Suivi de chaque main et de chaque pied d'une analyse à la suivante (voir _follow). Positions en cellules.
   // { x, y : position lissée ; dx, dy : dérivée lissée (filtre) ; vx, vy : vitesse ; t : dernier instant vu ;
-  //   px, py, pt : dernière position peinte et son instant ; hist, planted : pieds posés }
+  //   px, py, pt : dernière position peinte et son instant ; hist, lift, air, planted : pieds posés }
   const tracks = { hands: [], feet: [] };
   const cands = [], pairs = [];
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
+  // hauteur d'un pied au-dessus de l'autre (en longueurs de tronc, soit 10 cm et 6 cm environ pour un
+  // adulte) au-delà de laquelle il est tenu pour levé, puis en deçà de laquelle il est de nouveau au sol
+  const LIFT_ON = 0.2, LIFT_OFF = 0.12;
   const VIS_NEW = 0.6, VIS_KEEP = 0.3; // visibilité pour apparaître, puis pour rester suivi (hystérésis)
   const GATE = 12; // au-delà de 12 cellules d'écart, ce n'est plus la même main
   const HOLD = 0.2; // durée (s) pendant laquelle une main perdue de vue reste suivie
@@ -109,6 +112,28 @@
       lm, score, size, x0: x0 - px, x1: x1 + px, y0: y0 - py, y1: y1 + py,
       cx: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4, cy: (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4,
     };
+  }
+
+  // Hauteur de chaque pied d'une personne au-dessus de son autre pied, en longueurs de tronc (voir _plant).
+  // Elle se lit sur le squelette en trois dimensions que donne le modèle (lm.world, en mètres, origine au
+  // milieu des hanches) : la hauteur est mesurée le long du tronc, du bas vers le haut, et l'on prend le
+  // point le plus bas du pied, talon ou pointe (un pied sur la pointe touche encore le sol).
+  // Renvoie 0 pour les deux pieds si la mesure n'est pas fiable (un pied caché, tronc introuvable).
+  const lifts = [0, 0];
+  function footLift(lm) {
+    const W = lm.world;
+    lifts[0] = lifts[1] = 0;
+    if (!W || W.length < 33) return lifts;
+    for (const i of [27, 28]) if (lm[i].visibility !== undefined && lm[i].visibility < 0.5) return lifts;
+    const hx = (W[23].x + W[24].x) / 2, hy = (W[23].y + W[24].y) / 2, hz = (W[23].z + W[24].z) / 2;
+    const ux = (W[11].x + W[12].x) / 2 - hx, uy = (W[11].y + W[12].y) / 2 - hy, uz = (W[11].z + W[12].z) / 2 - hz;
+    const T2 = ux * ux + uy * uy + uz * uz; // carré de la longueur du tronc
+    if (!(T2 > 1e-4)) return lifts;
+    const up = (i) => ((W[i].x - hx) * ux + (W[i].y - hy) * uy + (W[i].z - hz) * uz) / T2;
+    const l = Math.min(up(29), up(31)), r = Math.min(up(30), up(32)), low = Math.min(l, r);
+    lifts[0] = l - low;
+    lifts[1] = r - low;
+    return lifts;
   }
 
   const journal = []; // voir _record
@@ -479,7 +504,12 @@
       const split = !!(S.split && lander2 && video.videoWidth && video.videoHeight);
       let list;
       try {
-        list = split ? this._detectSplit() : landmarker.detectForVideo(video, t0).landmarks || [];
+        if (split) list = this._detectSplit();
+        else {
+          const res = landmarker.detectForVideo(video, t0), world = res.worldLandmarks || [];
+          list = res.landmarks || [];
+          for (let i = 0; i < list.length; i++) list[i].world = world[i]; // squelette en trois dimensions
+        }
       } catch (e) {
         landmarker = null;
         this.poseError = e && e.message ? e.message : String(e);
@@ -491,6 +521,7 @@
       for (const kind in PARTS) {
         cands.length = 0;
         for (const lm of list) {
+          const lift = kind === 'feet' ? footLift(lm) : lifts;
           for (let side = 0; side < 2; side++) {
             const ids = PARTS[kind][side]; // 0 : membre gauche de la personne, 1 : membre droit
             // moyenne des points de la main (ou du pied), pondérée par leur visibilité : un point qui
@@ -515,7 +546,7 @@
             if (S.flipH) u = 1 - u;
             if (S.flipV) v = 1 - v;
             // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
-            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, side });
+            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, side, lift: kind === 'feet' ? lift[side] : 0 });
           }
         }
         this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
@@ -572,7 +603,13 @@
         }
         const res = (i ? lander2 : landmarker).detectForVideo(T.canvas, performance.now());
         T.people.length = 0;
-        for (const raw of res.landmarks || []) if (raw.length >= 33) T.people.push(person(raw, T.ax, T.aw, aspect));
+        const all = res.landmarks || [], world = res.worldLandmarks || [];
+        for (let j = 0; j < all.length; j++) {
+          if (all[j].length < 33) continue;
+          const q = person(all[j], T.ax, T.aw, aspect);
+          q.lm.world = world[j]; // squelette en trois dimensions
+          T.people.push(q);
+        }
       }
       // Une personne vue par les deux moitiés (pas encore masquée) n'est gardée qu'une fois, la mieux
       // vue : deux squelettes dont les troncs se superposent, ou dont l'un est presque entièrement
@@ -598,7 +635,7 @@
     // Journal des dernières analyses, pour comprendre après coup un défaut de suivi (voir M.journal).
     // Par analyse : les squelettes vus (centre du tronc, poignets ou chevilles avec leur visibilité, dans
     // l'image caméra), les positions retenues (cellules, visibilité) et les suivis (identifiant, position,
-    // vitesse, temps écoulé depuis qu'il a été vu : 0 = vu à cette analyse).
+    // vitesse, temps écoulé depuis qu'il a été vu : 0 = vu à cette analyse, hauteur du pied, pied posé ou non).
     _record(list, trs, now) {
       const r = (v) => Math.round(v * 1000) / 1000;
       const ends = this.track === 'feet' ? [27, 28] : [15, 16];
@@ -614,7 +651,7 @@
           ends: ends.map((i) => [r(lm[i].x), r(lm[i].y), r(lm[i].visibility === undefined ? 1 : lm[i].visibility)]),
         })),
         found: cands.map((c) => [r(c.x), r(c.y), r(c.s)]),
-        tracks: trs.map((tr) => [tr.id, r(tr.x), r(tr.y), r(tr.vx), r(tr.vy), r(now - tr.t)]),
+        tracks: trs.map((tr) => [tr.id, r(tr.x), r(tr.y), r(tr.vx), r(tr.vy), r(now - tr.t), r(tr.lift), tr.planted ? 1 : 0]),
       });
       if (journal.length > 400) journal.shift();
     },
@@ -660,6 +697,7 @@
         tr.y += a * (c.y - oy);
         tr.vx += 0.6 * ((tr.x - ox) / dt - tr.vx);
         tr.vy += 0.6 * ((tr.y - oy) / dt - tr.vy);
+        tr.lift += 0.5 * (c.lift - tr.lift);
         tr.sd += 0.3 * (c.side - tr.sd); // côté lissé : une erreur passagère du modèle ne l'inverse pas
         tr.t = now;
       }
@@ -677,7 +715,7 @@
           }
         }
         if (lost >= 0) list.splice(lost, 1);
-        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], planted: false, id: ++trackId, sd: c.side });
+        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], lift: c.lift, air: false, planted: false, id: ++trackId, sd: c.side });
       }
       // au-delà du plafond, on retire d'abord les suivis qui ne sont plus vus depuis le plus longtemps
       if (cap > 0 && list.length > cap) {
@@ -688,15 +726,20 @@
     },
 
     // Distingue les pieds posés des pieds en l'air. La caméra ne voit pas la hauteur : un pied qui
-    // enjambe un obstacle passe "au-dessus" de lui dans l'image comme s'il marchait dessus. Mais un
-    // pied en l'air se déplace vite, alors qu'un pied d'appui ne bouge pas. On le dit donc posé s'il
-    // a très peu bougé depuis 0,12 s au moins.
+    // enjambe un obstacle passe "au-dessus" de lui dans l'image comme s'il marchait dessus. Deux indices :
+    //  - un pied en l'air se déplace vite, alors qu'un pied d'appui ne bouge pas : il faut avoir très
+    //    peu bougé depuis 0,12 s au moins ;
+    //  - un pied levé est plus haut que l'autre sur le squelette en trois dimensions (voir footLift) :
+    //    même lent ou immobile, un pied tenu en l'air ne touche pas le sol. Le seuil est plus bas pour
+    //    redescendre que pour monter, afin que la mesure n'hésite pas entre les deux.
+    // Dans un saut à pieds joints, les deux pieds sont à la même hauteur : seul le premier indice joue.
     _plant(tr, now) {
       const hist = tr.hist;
       hist.push(tr.x, tr.y, now);
       while (hist.length > 3 && now - hist[5] >= 0.12) hist.splice(0, 3); // garde un seul point vieux de 0,12 s ou plus
       const age = now - hist[2];
-      tr.planted = age >= 0.12 && Math.hypot(tr.x - hist[0], tr.y - hist[1]) / age < STILL;
+      tr.air = tr.lift > (tr.air ? LIFT_OFF : LIFT_ON);
+      tr.planted = !tr.air && age >= 0.12 && Math.hypot(tr.x - hist[0], tr.y - hist[1]) / age < STILL;
     },
 
     // Allume les cellules à moins d'un rayon du segment (x0, y0)-(x1, y1), en cellules : le trajet
