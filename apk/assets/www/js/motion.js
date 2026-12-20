@@ -141,6 +141,10 @@
     return lifts;
   }
 
+  // Longueur du tronc dans l'image caméra, des épaules aux hanches (en hauteurs d'image) : négative si le
+  // squelette est à l'envers.
+  const torsoLen = (lm) => (lm[23].y + lm[24].y - lm[11].y - lm[12].y) / 2;
+
   const journal = []; // voir _record
   let trackId = 0;
   let landmarker = null, poseNext = 0, poseLast = -1;
@@ -466,6 +470,7 @@
     poseHz: 0, // cadence des analyses (par seconde, lissée)
     poseStatus: 'off', // off | loading | ok | error
     poseCount: 0, // personnes vues par le modèle à la dernière analyse
+    torso: 0, // longueur du tronc d'un joueur dans l'image caméra (en hauteurs d'image, lissée ; 0 : pas encore vu)
     poseSure: 0, // part des analyses récentes qui ont situé une main ou un pied (0..1)
     poseError: '',
 
@@ -489,8 +494,10 @@
             runningMode: 'VIDEO',
             numPoses: MAX_POSES,
             minPoseDetectionConfidence: 0.4,
-            minPosePresenceConfidence: 0.4,
-            minTrackingConfidence: 0.4,
+            // Seuils bas pour continuer à suivre, d'une analyse à la suivante, un joueur déjà trouvé dont la
+            // tête sort du champ : à 0,4 il était perdu aussitôt, et il faut la tête pour le retrouver.
+            minPosePresenceConfidence: 0.3,
+            minTrackingConfidence: 0.3,
           });
         try {
           landmarker = await make('GPU');
@@ -533,6 +540,9 @@
         let who = -1; // numéro de la personne dans cette analyse : il réunit ses deux pieds (ou ses deux mains)
         for (const lm of list) {
           who++;
+          // Au sol, un joueur est debout : un squelette aux épaules plus basses que les hanches est une
+          // erreur du modèle (un enregistrement réel en montrait sur les joueurs coupés par le bord du champ).
+          if (kind === 'feet' && torsoLen(lm) <= 0) continue;
           const lift = kind === 'feet' ? footLift(lm) : lifts;
           for (let side = 0; side < 2; side++) {
             const ids = PARTS[kind][side]; // 0 : membre gauche de la personne, 1 : membre droit
@@ -564,6 +574,13 @@
         }
         this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
         if (kind === this.track) this._record(list, tracks[kind], now);
+      }
+      // Longueur du tronc des joueurs bien vus, lissée : elle donne la taille d'un joueur dans l'image, pour
+      // l'aide au cadrage des réglages.
+      for (const lm of list) {
+        const t = torsoLen(lm);
+        if (t < 0.05 || Math.min(lm[11].visibility, lm[12].visibility, lm[23].visibility, lm[24].visibility) < 0.5) continue;
+        this.torso = this.torso ? this.torso + 0.1 * (t - this.torso) : t;
       }
       this.skeletons = list;
       this.poseCount = list.length;

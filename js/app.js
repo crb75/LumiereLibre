@@ -8,7 +8,6 @@
   let W = 0, H = 0;
   let index = 0, current = null;
   let menuOpen = true, settingsOpen = false, mire = false, debug = false;
-  const FRAME_TOP = 0.45; // au sol, le haut de l'image projetée doit être sous cette hauteur de l'aperçu caméra
   let mouse = false; // la souris simule-t-elle un mouvement ? (essai sans caméra ; jamais mémorisé)
   let rotateTimer = 0;
 
@@ -297,18 +296,21 @@
       pctx.fillStyle = '#04201c';
       pctx.fillText(String(i + 1), x, y + 0.5);
     });
-    // Aide au cadrage, au sol : un joueur debout sur l'image projetée dépasse au-dessus d'elle dans le
-    // champ de la caméra, d'une demi-hauteur d'aperçu environ (mesuré sur un enregistrement réel). Le
-    // haut de l'image projetée doit donc rester sous la ligne en pointillés, sinon les têtes sont coupées
-    // et le modèle ne reconnaît plus les joueurs.
-    const top = Math.min(...q.map((p) => p[1]));
-    const tooHigh = S.pose && S.surface === 'sol' && top < FRAME_TOP - 0.05;
+    // Aide au cadrage, au sol : un joueur debout sur l'image projetée dépasse au-dessus d'elle dans le champ
+    // de la caméra, de toute sa taille. Le haut de l'image projetée doit donc laisser cette place au-dessus
+    // de lui (ligne en pointillés), sinon les têtes sont coupées et le modèle ne reconnaît plus les joueurs.
+    // La taille d'un joueur est mesurée sur ceux que le modèle a vus (2,9 fois la longueur du tronc, d'après
+    // un enregistrement réel) ; avant d'en avoir vu un, on compte 60 % de la hauteur de l'aperçu.
+    const top = Math.min(...q.map((p) => p[1])), bottom = Math.max(...q.map((p) => p[1]));
+    const tall = M.torso ? FLP.clamp(2.9 * M.torso, 0.3, 0.9) : 0.6;
+    const guide = Math.min(0.95, tall + 0.03);
+    const tooHigh = S.pose && S.surface === 'sol' && top < guide - 0.03;
     if (tooHigh) {
       pctx.strokeStyle = '#ffa94d';
       pctx.setLineDash([6, 5]);
       pctx.beginPath();
-      pctx.moveTo(0, FRAME_TOP * ph);
-      pctx.lineTo(pw, FRAME_TOP * ph);
+      pctx.moveTo(0, guide * ph);
+      pctx.lineTo(pw, guide * ph);
       pctx.stroke();
       pctx.setLineDash([]);
       pctx.font = '700 11px system-ui, sans-serif';
@@ -316,16 +318,27 @@
       pctx.lineWidth = 3;
       pctx.strokeStyle = 'rgba(0,0,0,0.8)';
       pctx.fillStyle = '#ffa94d';
-      pctx.strokeText('image projetée : sous cette ligne', pw / 2, FRAME_TOP * ph - 3);
-      pctx.fillText('image projetée : sous cette ligne', pw / 2, FRAME_TOP * ph - 3);
+      pctx.strokeText('image projetée : sous cette ligne', pw / 2, guide * ph - 3);
+      pctx.fillText('image projetée : sous cette ligne', pw / 2, guide * ph - 3);
     }
     drawSkeletons(pw, ph);
     $('activity').textContent = M.status === 'ok' ? `Caméra : ${v.videoWidth} × ${v.videoHeight} · Activité : ${Math.round(M.activity * 100)} %` : '';
     const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.track ? `, ${M.track === 'feet' ? 'pieds' : 'mains'} situés dans ${Math.round(M.poseSure * 100)} % des analyses` : '') + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
-    $('frameWarn').textContent = tooHigh
-      ? `⚠ Cadrage : le haut de l'image projetée est à ${Math.round(top * 100)} % du haut de l'aperçu. Les joueurs debout dessus ont la tête, voire le buste, hors champ, et ne sont pas reconnus. Inclinez la caméra vers le haut (ou reculez-la) jusqu'à ce que toute l'image projetée soit sous la ligne orange en pointillés, son bord le plus proche tout en bas de l'aperçu. Refaites ensuite la calibration des coins.`
-      : '';
+    let warn = '';
+    if (tooHigh) {
+      const pc = (v) => Math.round(v * 100) + ' %';
+      const need = guide + (bottom - top); // hauteur d'aperçu qu'il faudrait : un joueur, plus l'image projetée
+      warn = `⚠ Cadrage : un joueur debout occupe environ ${pc(tall)} de la hauteur de l'aperçu (${M.torso ? 'mesuré' : 'estimé : faites passer quelqu’un devant la caméra pendant un jeu pour le mesurer'}), et le haut de l'image projetée n'est qu'à ${pc(top)} du haut : les têtes sont hors champ et les joueurs ne sont pas reconnus. `;
+      warn += need > 0.97
+        ? `L'image projetée occupe elle-même ${pc(bottom - top)} de la hauteur : les deux ne tiennent pas ensemble. Éloignez la caméra d'environ ${pc(need / 0.95 - 1)} (ou prenez un objectif plus grand-angle), puis inclinez-la pour que l'image projetée soit sous la ligne orange, son bord le plus proche tout en bas de l'aperçu.`
+        : `Inclinez la caméra vers le haut jusqu'à ce que toute l'image projetée soit sous la ligne orange, son bord le plus proche tout en bas de l'aperçu.`;
+      warn += ' Refaites ensuite la calibration des coins.';
+    }
+    // sur les côtés aussi : un joueur qui attend au bord de l'image, ou juste à côté, doit rester dans le champ
+    const side = Math.min(...q.map((p) => Math.min(p[0], 1 - p[0])));
+    if (S.pose && S.surface === 'sol' && side < 0.2) warn += `${warn ? ' ' : '⚠ Cadrage : '}Sur les côtés, l'image projetée arrive à ${Math.round(side * 100)} % du bord de l'aperçu : un joueur placé au bord de l'image, ou juste à côté, est coupé. Gardez 20 % de marge de chaque côté.`;
+    $('frameWarn').textContent = warn;
   }
 
   // Squelettes vus par la reconnaissance de pose, sur l'aperçu caméra. La couleur dit la confiance du

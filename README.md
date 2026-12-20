@@ -35,10 +35,12 @@ demande un appareil assez puissant. Les détails sont dans [`apk/README.md`](apk
 1. Branchez le vidéoprojecteur et pointez-le vers le sol ou le mur.
 2. Placez la webcam près du projecteur, de façon à ce qu'elle voie toute l'image projetée. Pour les jeux au
    sol, elle doit aussi voir **les joueurs en entier, tête comprise**, où qu'ils se tiennent sur l'image :
-   l'image projetée doit donc occuper la moitié basse du champ de la caméra, son bord le plus proche tout
-   en bas de l'aperçu, avec la moitié haute libre pour les corps. Si elle monte plus haut, le panneau de
-   réglages le signale et trace dans l'aperçu une ligne orange en pointillés : inclinez la caméra vers le
-   haut, ou reculez-la, jusqu'à ce que toute l'image projetée soit sous cette ligne.
+   l'image projetée doit donc occuper le bas du champ de la caméra, son bord le plus proche tout en bas de
+   l'aperçu, avec au-dessus la place d'un joueur debout, et 20 % de marge sur les côtés. Comptez que
+   l'image projetée n'occupe guère plus d'un tiers de la hauteur de l'aperçu et la moitié de sa largeur.
+   Sinon, le panneau de réglages le signale : il mesure la taille des joueurs que le modèle a vus, trace
+   dans l'aperçu une ligne orange en pointillés sous laquelle doit se trouver toute l'image projetée, et
+   dit s'il suffit d'incliner la caméra ou s'il faut l'éloigner, et de combien.
 3. Ouvrez la page sur l'écran du projecteur, passez en plein écran (`F`).
 4. Ouvrez **Caméra & calibration** (`C`), cochez **Afficher la mire**, puis faites glisser les poignées 1 à 4
    sur les quatre coins numérotés visibles dans l'aperçu caméra.
