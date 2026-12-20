@@ -302,7 +302,11 @@
             setCells();
             if (k >= 0) FLP.sound.play(220, 0.05, 'square', 0.04);
           }
-          if (s.red >= 2 && inv <= 0) return hurt(s.rc, s.rr);
+          // Sans la reconnaissance de pose, la caméra ne voit que ce qui bouge : le joueur qui saute
+          // par-dessus la ligne passe pour un pied sur le rouge, et celui qui reste immobile dessus
+          // n'est pas vu. On ne retire alors aucune vie (un message le signale), plutôt que d'en
+          // retirer à tort.
+          if (pose && s.red >= 2 && inv <= 0) return hurt(s.rc, s.rr);
           // L'arrivée ne compte que si l'on a vu quelqu'un en chemin après le signal (au départ ou sur le
           // damier) : traverser pendant le compte à rebours et attendre de l'autre côté ne marche pas.
           if (s.byPose ? s.wayFeet > 0 : s.start >= 2 || s.others >= 2) left = true;
@@ -389,6 +393,11 @@
             ctx.lineWidth = S * 0.008;
             const from = dir > 0 ? 'gauche' : 'droit', to = dir > 0 ? 'droite' : 'gauche';
             outlined(ctx, armed ? `Traversez vers la ${to} sans toucher le rouge` : `Placez-vous sur le bord ${from}`, w / 2, h * 0.75);
+          }
+          if (!pose) {
+            ctx.lineWidth = S * 0.007;
+            ctx.font = `700 ${Math.round(S * 0.035)}px system-ui, sans-serif`;
+            outlined(ctx, 'Pieds non reconnus par la caméra : le rouge ne coûte pas de vie', w / 2, h * 0.93);
           }
           if (waiting) {
             ctx.lineWidth = S * 0.008;

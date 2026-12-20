@@ -33,7 +33,11 @@ demande un appareil assez puissant. Les détails sont dans [`apk/README.md`](apk
 ## Installation matérielle
 
 1. Branchez le vidéoprojecteur et pointez-le vers le sol ou le mur.
-2. Placez la webcam près du projecteur, de façon à ce qu'elle voie toute l'image projetée.
+2. Placez la webcam près du projecteur, de façon à ce qu'elle voie toute l'image projetée. Pour les jeux au
+   sol, elle doit aussi voir **les joueurs en entier, tête comprise**, où qu'ils se tiennent sur l'image :
+   l'image projetée doit donc occuper le bas du champ de la caméra, avec de la place au-dessus pour les
+   corps. Si elle arrive près du haut de l'aperçu, relevez ou reculez la caméra (le panneau de réglages
+   le signale).
 3. Ouvrez la page sur l'écran du projecteur, passez en plein écran (`F`).
 4. Ouvrez **Caméra & calibration** (`C`), cochez **Afficher la mire**, puis faites glisser les poignées 1 à 4
    sur les quatre coins numérotés visibles dans l'aperçu caméra.
@@ -132,10 +136,14 @@ n'apparaît que lorsque la reconnaissance de pose commande le jeu.
   et que le squelette en trois dimensions du modèle ne montre pas plus hauts que l'autre pied (une dizaine
   de centimètres pour un adulte). Un pied levé ne compte donc pas, même tenu immobile en l'air.
   Avec l'affichage de la détection, ils sont cerclés de jaune, les pieds en mouvement de blanc ;
-- le modèle reconnaît mieux une personne vue en entier, assez grande dans l'image et correctement éclairée ;
+- le modèle reconnaît mieux une personne vue en entier, assez grande dans l'image et correctement éclairée.
+  Une personne dont la tête sort du champ de la caméra n'est presque jamais reconnue. Le panneau
+  **Caméra & calibration** indique, pendant un jeu, dans quelle part des analyses les mains ou les pieds
+  ont été situés : visez plus de 90 % ;
 - il demande un ordinateur avec accélération graphique pour rester fluide.
 
-Si le modèle ne se charge pas, s'il ne voit personne pendant plus d'une seconde, ou si l'on décoche **Suivre les mains et les pieds par reconnaissance de
+Si le modèle ne se charge pas, s'il ne situe pas assez souvent les mains ou les pieds (moins de 60 % des
+analyses récentes pour prendre les commandes, moins de 30 % pour les garder), ou si l'on décoche **Suivre les mains et les pieds par reconnaissance de
 pose** dans les réglages, les jeux se rabattent sur un tri du mouvement, moins précis : pour les pieds, la
 partie la plus basse de chaque silhouette en mouvement ; pour les mains, ce qui dépasse sur les côtés d'un
 corps en mouvement, ou tout ce qui bouge quand le reste du corps est immobile. Dans ce mode, seul ce qui
@@ -396,10 +404,10 @@ le temps de réagir), et elle redevient verte dès que la ligne la quitte. Avec 
 un pied est sur le rouge quand son point (le point rouge de visée, touche `P`) est dans une dalle rouge et
 que ce pied est posé : on peut se poser tout contre une ligne, et un pied en l'air passe par-dessus.
 
-Sans la reconnaissance de pose, le changement de couleur d'une dalle serait pris pour un mouvement : la
-dalle n'est alors dangereuse qu'après un délai plus long, qui s'allonge avec le réglage de rémanence. Le
-jeu est moins strict dans ce mode : en marchant juste derrière la ligne au moment où elle avance, on peut
-passer sans sauter.
+Ce jeu a besoin de la reconnaissance de pose. Sans elle, la caméra ne voit que ce qui bouge : le joueur
+qui saute par-dessus la ligne passerait pour un pied sur le rouge, et celui qui reste immobile dessus ne
+serait pas vu. Les dalles rouges ne coûtent alors aucune vie, et un message le signale en bas de l'image.
+Le départ, l'arrivée et les niveaux continuent de fonctionner, sur le mouvement seul.
 
 ## La montre
 

@@ -144,7 +144,11 @@
   const journal = []; // voir _record
   let trackId = 0;
   let landmarker = null, poseNext = 0, poseLast = -1;
-  let unseen = 1e9; // temps écoulé depuis que le modèle a vu quelqu'un pour la dernière fois
+  // Fiabilité de la reconnaissance de pose : part des analyses récentes (moyenne glissante sur 0,7 s
+  // environ) qui ont situé au moins une main ou un pied du genre suivi. La pose ne commande le jeu que
+  // si elle est fiable (voir _limbs) : au-dessus de SURE_ON pour commencer, de SURE_OFF pour continuer.
+  let sure = 0, poseOn = false;
+  const SURE_ON = 0.6, SURE_OFF = 0.3;
   let limbKind = null;
   let limb = null; // vue "mains ou pieds" renvoyée par limbs()
   const pending = []; // points injectés par le tactile ou la souris
@@ -444,8 +448,8 @@
     // complète (sample, forEachHit, gradient, grid, hit, computeFeet).
     //  - Avec la reconnaissance de pose, chaque main ou pied visible "allume" un petit disque à
     //    l'endroit de l'écran où la caméra le voit, qu'il bouge ou non.
-    //  - Sans elle (désactivée, en cours de chargement, indisponible, ou si elle ne voit personne
-    //    depuis plus d'une seconde), on se rabat sur le tri
+    //  - Sans elle (désactivée, en cours de chargement, indisponible, ou si elle ne situe pas assez
+    //    souvent une main ou un pied : voir SURE_ON), on se rabat sur le tri
     //    des silhouettes en mouvement : computeHands ou computeFeet.
     track: null, // 'hands' | 'feet' | null : fixé par l'application avant update()
     limbMask,
@@ -462,6 +466,7 @@
     poseHz: 0, // cadence des analyses (par seconde, lissée)
     poseStatus: 'off', // off | loading | ok | error
     poseCount: 0, // personnes vues par le modèle à la dernière analyse
+    poseSure: 0, // part des analyses récentes qui ont situé une main ou un pied (0..1)
     poseError: '',
 
     async loadPose() {
@@ -562,7 +567,13 @@
       }
       this.skeletons = list;
       this.poseCount = list.length;
-      if (this.poseCount) unseen = 0;
+      if (this.track) {
+        let seen = 0;
+        for (const tr of tracks[this.track]) if (tr.t === now) seen = 1;
+        const gap = poseLast >= 0 ? Math.min(0.3, now - poseLast) : 0.15;
+        sure += (1 - Math.exp(-gap / 0.7)) * (seen - sure);
+        this.poseSure = sure;
+      }
       const end = performance.now();
       this.poseMs = end - t0;
       if (poseLast >= 0 && now > poseLast) this.poseHz += (1 / (now - poseLast) - this.poseHz) * (this.poseHz ? 0.1 : 1);
@@ -651,6 +662,11 @@
         t: r(now),
         ms: Math.round(performance.now() - now * 1000),
         split: this.split ? tiles.map((T) => [r(T.ax), r(T.aw), T.people.length]) : 0,
+        // ce qui commandait le jeu à cet instant : la pose (1) ou le mouvement seul (0), la fiabilité de la
+        // pose (voir SURE_ON) et le nombre de cellules tenues pour des mains ou des pieds
+        pose: this.limbPose ? 1 : 0,
+        sure: r(sure),
+        cells: limbMask.reduce((n, v) => n + v, 0),
         people: list.map((lm) => ({
           // longueur du tronc (en largeurs d'image pour x, hauteurs pour y) et visibilité moyenne des 33 points
           size: [r((lm[11].x + lm[12].x - lm[23].x - lm[24].x) / 2), r((lm[11].y + lm[12].y - lm[23].y - lm[24].y) / 2)],
@@ -787,11 +803,14 @@
       if (S.pose && S.split && landmarker && !lander2 && !loading2) this._loadSplit();
       if (S.pose && landmarker) {
         if (newFrame && performance.now() >= poseNext) this._detect();
-        unseen += dt;
       }
-      // Le modèle ne voit personne (caméra trop à la verticale, joueur trop petit ou trop sombre) :
-      // plutôt que de rendre le jeu injouable, on revient au tri du mouvement.
-      this.limbPose = !!(S.pose && landmarker && unseen < 1.5);
+      // Le modèle ne voit personne, ou seulement de temps en temps (caméra trop à la verticale, joueur
+      // trop petit, trop sombre, ou tête hors du champ) : plutôt que de rendre le jeu injouable, on
+      // revient au tri du mouvement. Un enregistrement réel (touche J) montrait un joueur reconnu dans
+      // 6 % des analyses : chaque apparition gardait la pose aux commandes 1,5 s, pendant lesquelles
+      // plus aucun pied n'était suivi, et le jeu restait aveugle presque tout le temps.
+      poseOn = sure > (poseOn ? SURE_OFF : SURE_ON);
+      this.limbPose = !!(S.pose && landmarker && poseOn);
       tracked.length = 0;
       if (!this.limbPose) {
         const mask = kind === 'hands' ? this.computeHands() : this.computeFeet(0.4);

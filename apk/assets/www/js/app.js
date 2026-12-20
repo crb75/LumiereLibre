@@ -298,8 +298,14 @@
     });
     drawSkeletons(pw, ph);
     $('activity').textContent = M.status === 'ok' ? `Caméra : ${v.videoWidth} × ${v.videoHeight} · Activité : ${Math.round(M.activity * 100)} %` : '';
-    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
+    const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.track ? `, ${M.track === 'feet' ? 'pieds' : 'mains'} situés dans ${Math.round(M.poseSure * 100)} % des analyses` : '') + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
+    // Au sol, un joueur debout sur l'image dépasse au-dessus d'elle dans le champ de la caméra : si l'image
+    // projetée arrive trop près du haut du champ, sa tête est coupée et le modèle ne le reconnaît plus.
+    const top = Math.min(...S.quad.map((p) => p[1]));
+    $('frameWarn').textContent = S.pose && S.surface === 'sol' && top < 0.3
+      ? `⚠ L'image projetée arrive à ${Math.round(top * 100)} % du haut du champ de la caméra : un joueur debout au fond aura la tête, voire le buste, hors champ, et ne sera pas reconnu. Relevez ou reculez la caméra pour que l'image projetée occupe le bas de l'aperçu.`
+      : '';
   }
 
   // Squelettes vus par la reconnaissance de pose, sur l'aperçu caméra. La couleur dit la confiance du
@@ -434,7 +440,7 @@
       const why = !S.pose ? 'reconnaissance de pose désactivée'
         : M.poseStatus === 'loading' || M.poseStatus === 'off' ? 'modèle de pose en cours de chargement'
         : M.poseStatus === 'error' ? `modèle de pose indisponible (${M.poseError})`
-        : 'le modèle de pose ne voit personne';
+        : `le modèle de pose ne situe pas assez souvent les ${what} : ${Math.round(M.poseSure * 100)} % des analyses`;
       const text = M.limbPose
         ? `Suivi des ${what} par reconnaissance de pose : ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''}, ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} analyses/s`
         : `Suivi des ${what} par le mouvement seul (${why})`;
@@ -481,7 +487,7 @@
   function saveJournal() {
     const data = {
       quand: new Date().toISOString(), deuxMoities: S.split, suivi: M.track, surface: S.surface, pose: M.poseStatus,
-      camera: [M.video.videoWidth, M.video.videoHeight], ecran: [W, H], coins: S.quad, miroirs: [S.flipH, S.flipV],
+      camera: [M.video.videoWidth, M.video.videoHeight], ecran: [W, H], coins: S.quad, miroirs: [S.flipH, S.flipV], sensibilite: S.threshold, remanence: S.persist, effet: current ? FLP.effects[index].id : '',
       analyses: M.journal,
     };
     const a = document.createElement('a');
