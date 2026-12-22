@@ -4,8 +4,11 @@
 // puis phase lave. À partir du niveau 2, des pierres s'enfoncent en cours de manche.
 (function () {
   const FLP = window.FLP;
-  const SAFE_TIME = 6, LAVA_TIME = 12, OVER_TIME = 8, LIVES = 3;
-  const BURN_CELLS = 3; // nombre de cellules « pieds » dans la lave pour compter une brûlure
+  const SAFE_TIME = 6, LAVA_TIME = 12, OVER_TIME = 8, LIVES = 5;
+  // Une pierre protège un peu au-delà de son bord dessiné : le point qui situe un pied est en son milieu,
+  // le talon ou la pointe peuvent dépasser.
+  const EDGE = 1.2;
+  const DWELL = 0.15; // durée (s) qu'un pied posé doit passer dans la lave pour brûler
 
   FLP.register({
     id: 'lave',
@@ -28,17 +31,22 @@
       const stones = [], P = [];
       let phase = 'safe', tPhase = SAFE_TIME + 2, level = 1, lives = LIVES, best = 0;
       let heat = 0, invuln = 0, flash = 0, time = 0, sinkIn = 0, quiet = 0, lastTick = 0;
+      let pose = false, dwell = 0; // la reconnaissance de pose commande-t-elle le jeu ? temps passé dans la lave
 
       const scaleOf = (st) => (st.state === 'up' ? Math.min(1, st.t / 0.6) : st.state === 'sink' ? Math.min(1, st.t / 0.4) : 1);
-      const stoneRadius = () => S * Math.max(0.09, 0.155 - 0.008 * level);
-      const stoneCount = () => Math.max(3, 6 - Math.floor(level / 2));
+      // Une pierre doit porter les deux pieds d'un joueur. Un enregistrement réel (touche J) montrait des
+      // pieds écartés de 15 % de la largeur de l'image, soit 0,27 fois sa hauteur, pour un joueur debout
+      // sans bouger : c'était plus que le diamètre protégé des pierres d'alors (rayon 0,15, puis jusqu'à
+      // 0,09), sur lesquelles on brûlait donc en se tenant bien dessus. Le rayon ne descend plus sous 0,15.
+      const stoneRadius = () => S * Math.max(0.15, 0.2 - 0.006 * level);
+      const stoneCount = () => Math.max(3, 4 - Math.floor(level / 4));
 
       function place(r) {
         let bestPos = null, bestGap = -Infinity;
-        for (let k = 0; k < 40; k++) {
-          const x = FLP.rand(r * 1.2, w - r * 1.2), y = FLP.rand(r * 1.2 + S * 0.08, h - r * 1.2);
+        for (let k = 0; k < 150; k++) {
+          const x = FLP.rand(r * 1.05, w - r * 1.05), y = FLP.rand(r * 1.05 + S * 0.08, h - r * 1.05);
           let gap = Infinity;
-          for (const o of stones) if (o.state !== 'sink') gap = Math.min(gap, Math.hypot(o.x - x, o.y - y) - (o.r + r) * 1.25);
+          for (const o of stones) if (o.state !== 'sink') gap = Math.min(gap, Math.hypot(o.x - x, o.y - y) - (o.r + r) * 1.12);
           if (gap > 0) return [x, y];
           if (gap > bestGap) {
             bestGap = gap;
@@ -70,14 +78,14 @@
         lives = LIVES;
         phase = 'safe';
         tPhase = SAFE_TIME + 2;
-        quiet = 0;
+        quiet = dwell = 0;
         newLayout();
       }
 
       function isSafe(x, y) {
         for (const st of stones) {
           const sc = scaleOf(st);
-          if (sc > 0.5 && Math.hypot(st.x - x, st.y - y) < st.r * sc * 1.2) return true;
+          if (sc > 0.5 && Math.hypot(st.x - x, st.y - y) < st.r * sc * EDGE) return true;
         }
         return false;
       }
@@ -124,23 +132,29 @@
           }
           heat += ((phase === 'safe' ? 0 : 1) - heat) * Math.min(1, dt * 2.5);
 
-          // cellules en mouvement, et parmi elles les pieds qui sont dans la lave
-          const feet = m.computeFeet();
-          let moving = 0, n = 0, sx = 0, sy = 0;
-          const g = m.grid, gw = m.gw, gh = m.gh;
-          for (let y = 0; y < gh; y++) {
-            for (let x = 0; x < gw; x++) {
-              if (g[y * gw + x] < 0.5) continue;
-              moving++;
-              if (!feet[y * gw + x]) continue; // haut du corps : ignoré
-              const X = ((x + 0.5) / gw) * w, Y = ((y + 0.5) / gh) * h;
-              if (!isSafe(X, Y)) {
-                n++;
-                sx += X;
-                sy += Y;
-              }
+          // Un pied brûle si son point exact (le point rouge de visée) est hors de toute pierre, s'il est
+          // posé, et s'il y reste un court instant (DWELL). Le disque de cellules allumé autour de chaque
+          // pied servait auparavant de test : il déborde de la pierre dès que le joueur n'est pas en son
+          // centre, et un seul squelette mal placé par le modèle suffisait à brûler.
+          // Sans la reconnaissance de pose, la lave ne brûle pas (un message le signale) : la caméra ne voit
+          // alors que ce qui bouge, y compris la lave projetée, les pierres qui émergent ou clignotent, et
+          // les jambes entières d'un joueur. Un enregistrement réel montrait une centaine de cellules
+          // « pieds » en permanence dans ce mode, alors que trois hors d'une pierre coûtaient une vie.
+          pose = !!m.limbPose;
+          let hot = false, hx = 0, hy = 0;
+          if (pose) {
+            for (const t of m.tracked) {
+              if (!t.planted || t.x < 0 || t.x >= 1 || t.y < 0 || t.y >= 1) continue; // en l'air, ou hors de l'image
+              if (isSafe(t.x * w, t.y * h)) continue;
+              hot = true;
+              hx = t.x * w;
+              hy = t.y * h;
             }
           }
+          dwell = hot ? dwell + dt : 0;
+          let moving = 0;
+          const g = m.grid;
+          for (let i = 0; i < g.length; i++) if (g[i] >= 0.5) moving++;
           // personne depuis longtemps : on revient au niveau 1 pour les prochains joueurs
           quiet = moving ? 0 : quiet + dt;
           if (quiet > 40 && phase !== 'over' && (level > 1 || lives < LIVES)) reset();
@@ -160,7 +174,7 @@
               FLP.sound.play(140, 0.6, 'sawtooth', 0.15, 2.5);
             }
           } else if (phase === 'lava') {
-            if (invuln <= 0 && n >= BURN_CELLS) burn(sx / n, sy / n);
+            if (invuln <= 0 && dwell >= DWELL) burn(hx, hy);
             if (phase === 'lava' && level >= 2) {
               sinkIn -= dt;
               const solid = stones.filter((st) => st.state === 'solid');
@@ -271,6 +285,11 @@
             ctx.fillText('Brûlé !', w / 2, h * 0.42);
             ctx.font = `600 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
             ctx.fillText(`Manches réussies : ${level - 1}  ·  Record : ${best}  ·  Nouvelle partie dans ${Math.max(1, Math.ceil(tPhase))} s`, w / 2, h * 0.6);
+          }
+          if (!pose && phase !== 'over') {
+            ctx.font = `700 ${Math.round(S * 0.032)}px system-ui, sans-serif`;
+            ctx.fillStyle = '#fff';
+            ctx.fillText('Sans reconnaissance de pose, la lave ne brûle pas', w / 2, h - S * 0.05);
           }
           ctx.shadowBlur = 0;
           if (phase === 'lava') {

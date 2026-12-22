@@ -352,12 +352,20 @@ caméra risque de prendre son défilement pour un mouvement.
 ## Le sol est de la lave
 
 Une manche alterne une phase calme (compte à rebours, de nouvelles pierres émergent) et 12 secondes de lave.
-Poser le pied hors des pierres coûte une vie (3 vies). Seuls les pieds comptent (voir « Mains au mur,
-pieds au sol ») : le buste ou un bras qui dépasse au-dessus de la lave ne brûle pas. Avec l'affichage de
-la détection (`D`), les pieds reconnus apparaissent en rouge. Chaque manche réussie fait monter le niveau :
-pierres moins nombreuses et plus petites, puis, dès le niveau 2, des pierres qui clignotent avant de couler.
-Avec la reconnaissance de pose, c'est le pied posé dans la lave qui brûle : on peut sauter d'une pierre à
-l'autre. Sans elle, seul un pied qui bouge est vu.
+Poser le pied hors des pierres coûte une vie (5 vies), suivie de 2 secondes d'immunité. Seuls les pieds
+comptent (voir « Mains au mur, pieds au sol ») : le buste ou un bras qui dépasse au-dessus de la lave ne
+brûle pas. Avec l'affichage de la détection (`D`), les pieds reconnus apparaissent en rouge. Chaque manche
+réussie fait monter le niveau : pierres un peu plus petites et moins nombreuses (4, puis 3 dès le niveau 4), puis,
+dès le niveau 2, des pierres qui clignotent avant de couler. Une pierre reste toujours assez large pour
+les deux pieds d'un joueur.
+
+Un pied brûle quand son point (le point rouge de visée, touche `P`) est hors de toute pierre, que ce pied
+est posé, et qu'il y reste un court instant (0,15 s) : on peut sauter d'une pierre à l'autre, et se tenir
+au bord d'une pierre, qui protège un peu au-delà de son contour.
+
+Ce jeu a besoin de la reconnaissance de pose. Sans elle, la caméra ne voit que ce qui bouge, y compris la
+lave projetée et les pierres qui émergent : la lave ne coûte alors aucune vie, et un message le signale
+en bas de l'image. Les manches et les niveaux continuent de défiler.
 
 ## Saute-dalles
 
