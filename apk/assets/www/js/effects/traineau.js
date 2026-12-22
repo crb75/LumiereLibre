@@ -37,13 +37,46 @@
       roofs.height = h;
       const rc = roofs.getContext('2d');
       const stars = [];
-      for (let i = 0; i < 50; i++) stars.push({ x: FLP.rand(w), y: FLP.rand(TOP * 0.9), r: FLP.rand(0.8, 2.2), ph: FLP.rand(FLP.TAU) });
+      for (let i = 0; i < 50; i++) stars.push({ x: FLP.rand(w), y: FLP.rand(TOP * 0.9), r: FLP.rand(0.8, 2.2), a: FLP.rand(0.3, 0.75) });
+      // Images faites une fois pour toutes, puis recopiées : dessiner un émoji comme du texte à chaque
+      // image est lent (surtout sous Android), plus encore quand sa taille change sans cesse.
+      const picture = (px, paint) => {
+        const c = document.createElement('canvas');
+        c.width = c.height = Math.max(8, Math.round(px));
+        const k = c.getContext('2d');
+        k.textAlign = 'center';
+        k.textBaseline = 'middle';
+        paint(k, c.width);
+        return c;
+      };
+      const emoji = (px, text) => picture(px, (k, n) => {
+        k.font = `${Math.round(n * 0.78)}px system-ui, sans-serif`;
+        k.fillStyle = '#fff';
+        k.fillText(text, n / 2, n * 0.54);
+      });
+      const sleigh = emoji(TOP * 0.5, '🛷'), deer = emoji(TOP * 0.5, '🦌'), present = emoji(GIFT * 2.2, '🎁');
+      const coal = picture(GIFT * 2.2, (k, n) => {
+        k.fillStyle = '#111';
+        k.strokeStyle = '#9aa0a6';
+        k.lineWidth = Math.max(1.5, n * 0.03);
+        for (const [ox, oy, r] of [[-0.17, 0.06, 0.27], [0.14, 0.09, 0.25], [0, -0.12, 0.27]]) {
+          k.beginPath();
+          k.arc(n / 2 + ox * n, n / 2 + oy * n, r * n, 0, FLP.TAU);
+          k.fill();
+          k.stroke();
+        }
+      });
+      const hud = document.createElement('canvas'); // le ciel et ses textes (voir draw)
+      hud.width = w;
+      hud.height = Math.ceil(TOP);
+      let hudKey = '';
 
       const Z = [], P = []; // toits, étincelles
       let level = 1, lives = LIVES, score = 0, best = 0, time = 0;
       let phase = 'wait', timer = 0, blind = 0, quiet = 0, pose = false, gift = null, note = null;
 
-      const fallTime = () => Math.max(2.2, 5 - 0.35 * (level - 1));
+      // temps laissé pour rejoindre le toit annoncé : 3 s au premier niveau, puis de moins en moins, jusqu'à 1,5 s
+      const fallTime = () => Math.max(1.5, 3 - 0.25 * (level - 1));
 
       // Découpe le sol en toits (2 × 2, puis 3 × 2 à partir du niveau 3) et tire leurs couleurs au sort.
       function build() {
@@ -165,13 +198,13 @@
           return;
         }
         phase = 'gap';
-        timer = 1.6;
+        timer = 1.1;
         // tous les quatre cadeaux livrés : niveau suivant, et les toits changent de couleur
         const next = 1 + Math.floor(score / PER_LEVEL);
         if (next > level) {
           level = next;
           build();
-          timer = 2.6;
+          timer = 2.2;
           note = { text: `Niveau ${level}`, t: 2.2 };
           FLP.sound.play(660, 0.3, 'triangle', 0.16, 1.5);
         }
@@ -231,23 +264,54 @@
 
         draw(ctx) {
           ctx.drawImage(roofs, 0, 0);
-          // le ciel, en haut : étoiles, traîneau, annonce
-          const sky = ctx.createLinearGradient(0, 0, 0, TOP);
-          sky.addColorStop(0, '#070b22');
-          sky.addColorStop(1, '#131c44');
-          ctx.fillStyle = sky;
-          ctx.fillRect(0, 0, w, TOP);
-          for (const s of stars) {
-            ctx.fillStyle = `rgba(255,255,255,${0.4 + 0.3 * Math.sin(time * 1.5 + s.ph)})`;
-            ctx.fillRect(s.x, s.y, s.r, s.r);
+          // Le ciel, en haut, avec les vies, le score, le niveau et l'annonce : tout cela ne change que de
+          // temps en temps. Il est donc dessiné une fois dans une image gardée en mémoire, et recopié
+          // ensuite. Écrire ces textes ombrés à chaque image, émojis compris, faisait saccader le jeu.
+          const says = phase === 'over' ? '' : gift ? (gift.coal ? 'c' : 'g') + gift.zone.col.name : phase === 'wait' ? 'w' : note ? 'n' + note.text : '';
+          const key = `${lives}|${score}|${level}|${says}`;
+          if (key !== hudKey) {
+            hudKey = key;
+            const k = hud.getContext('2d'), fs = Math.round(TOP * 0.26), SAY = TOP * 0.68; // SAY : hauteur des messages
+            const sky = k.createLinearGradient(0, 0, 0, TOP);
+            sky.addColorStop(0, '#070b22');
+            sky.addColorStop(1, '#131c44');
+            k.shadowBlur = 0;
+            k.fillStyle = sky;
+            k.fillRect(0, 0, w, TOP);
+            for (const st of stars) {
+              k.fillStyle = `rgba(255,255,255,${st.a})`;
+              k.fillRect(st.x, st.y, st.r, st.r);
+            }
+            k.shadowColor = 'rgba(0,0,0,0.85)';
+            k.shadowBlur = fs * 0.3;
+            k.textBaseline = 'middle';
+            k.font = `700 ${fs}px system-ui, sans-serif`;
+            k.textAlign = 'left';
+            k.fillStyle = '#ff6b6b';
+            k.fillText('♥'.repeat(Math.max(0, lives)), S * 0.03, TOP * 0.25);
+            k.fillStyle = '#fff';
+            k.fillText(`🎁 ${score}`, S * 0.03, SAY);
+            k.textAlign = 'right';
+            k.fillText(`Niveau ${level}`, w - S * 0.03, TOP * 0.25);
+            k.textAlign = 'center';
+            k.font = `800 ${Math.round(TOP * 0.3)}px system-ui, sans-serif`;
+            if (says && gift) {
+              const c = gift.zone.col;
+              k.fillStyle = `hsl(${c.hue},${Math.max(c.sat, 10) + 25}%,${c.sat < 10 ? 92 : 72}%)`;
+              k.fillText(gift.coal ? `Charbon sur le toit ${c.name} ${c.sym} : écartez-vous !` : `Cadeau pour le toit ${c.name} ${c.sym}`, w / 2, SAY);
+            } else if (says === 'w') {
+              k.fillStyle = '#fff';
+              k.fillText('Montez sur les toits !', w / 2, SAY);
+            } else if (says) {
+              k.fillStyle = note.bad ? '#ff8787' : '#b2f2bb';
+              k.fillText(note.text, w / 2, SAY);
+            }
           }
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#fff';
-          const sx = sleighX(), dir = Math.cos(time * 0.45) >= 0 ? 1 : -1;
-          ctx.font = `${Math.round(TOP * 0.36)}px system-ui, sans-serif`;
-          ctx.fillText('🛷', sx, FLY);
-          ctx.fillText('🦌', sx + dir * TOP * 0.44, FLY * 0.92);
+          ctx.drawImage(hud, 0, 0);
+          // le traîneau et son renne : des images faites une fois, tournées vers là où ils vont
+          const sx = sleighX(), dir = Math.cos(time * 0.45) >= 0 ? 1 : -1, es = TOP * 0.42;
+          ctx.drawImage(sleigh, sx - es / 2, FLY - es / 2, es, es);
+          ctx.drawImage(deer, sx + dir * TOP * 0.44 - es / 2, FLY * 0.92 - es / 2, es, es);
 
           if (gift) {
             const z = gift.zone, u = FLP.clamp(gift.t / gift.T, 0, 1);
@@ -261,80 +325,32 @@
             ctx.arc(z.cx, z.cy, GIFT * (1.55 - 0.75 * v), 0, FLP.TAU);
             ctx.stroke();
             // le cadeau tombe du ciel : il rapetisse en s'éloignant de nous
-            const size = GIFT * (pose ? 1.1 - 0.4 * u : 0.9 - 0.6 * u);
-            if (gift.coal) {
-              ctx.fillStyle = '#111';
-              ctx.strokeStyle = '#9aa0a6';
-              ctx.lineWidth = Math.max(1.5, S * 0.004);
-              for (const [ox, oy, k] of [[-0.3, 0.1, 0.5], [0.25, 0.15, 0.45], [0, -0.22, 0.5]]) {
-                ctx.beginPath();
-                ctx.arc(x + ox * size, y + oy * size, size * k, 0, FLP.TAU);
-                ctx.fill();
-                ctx.stroke();
-              }
-            } else {
-              ctx.fillStyle = '#fff';
-              ctx.font = `${Math.round(size * 1.3)}px system-ui, sans-serif`;
-              ctx.fillText('🎁', x, y);
-            }
-          }
-          for (const p of P) {
-            ctx.fillStyle = `hsla(${p.hue},100%,72%,${p.life})`;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, S * 0.01 * p.life + 1, 0, FLP.TAU);
-            ctx.fill();
-          }
-
-          // annonce, dans le ciel : elle ne recouvre aucun toit
-          const fs = Math.round(TOP * 0.26), SAY = TOP * 0.68; // hauteur des messages
-          ctx.shadowColor = 'rgba(0,0,0,0.85)';
-          ctx.shadowBlur = fs * 0.3;
-          ctx.textBaseline = 'middle';
-          ctx.font = `700 ${fs}px system-ui, sans-serif`;
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#ff6b6b';
-          ctx.fillText('♥'.repeat(Math.max(0, lives)), S * 0.03, TOP * 0.25);
-          ctx.fillStyle = '#fff';
-          ctx.fillText(`🎁 ${score}`, S * 0.03, SAY);
-          ctx.textAlign = 'right';
-          ctx.fillText(`Niveau ${level}`, w - S * 0.03, TOP * 0.25);
-          ctx.textAlign = 'center';
-          if (phase === 'over') {
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = 'rgba(0,0,0,0.6)';
-            ctx.fillRect(0, 0, w, h);
-            ctx.fillStyle = '#fff';
-            ctx.font = `800 ${Math.round(S * 0.13)}px system-ui, sans-serif`;
-            ctx.fillText(`${score} 🎁`, w / 2, h * 0.42);
-            ctx.font = `600 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
-            ctx.fillText(`Cadeaux livrés : ${score}  ·  Record : ${best}  ·  Nouvelle partie dans ${Math.max(1, Math.ceil(timer))} s`, w / 2, h * 0.6);
-            return;
-          }
-          if (gift) {
-            const c = gift.zone.col;
-            ctx.fillStyle = `hsl(${c.hue},${Math.max(c.sat, 10) + 25}%,${c.sat < 10 ? 92 : 72}%)`;
-            ctx.font = `800 ${Math.round(TOP * 0.3)}px system-ui, sans-serif`;
-            ctx.fillText(gift.coal ? `Charbon sur le toit ${c.name} ${c.sym} : écartez-vous !` : `Cadeau pour le toit ${c.name} ${c.sym}`, w / 2, SAY);
+            const size = GIFT * (pose ? 1.1 - 0.4 * u : 0.9 - 0.6 * u) * 1.7;
+            ctx.drawImage(gift.coal ? coal : present, x - size / 2, y - size / 2, size, size);
             // temps qu'il reste avant l'arrivée
-            ctx.shadowBlur = 0;
             const bw = w * 0.26, bh = Math.max(5, TOP * 0.05), bx = (w - bw) / 2, by = TOP * 0.89;
             ctx.fillStyle = 'rgba(255,255,255,0.2)';
             ctx.fillRect(bx, by, bw, bh);
             ctx.fillStyle = gift.coal ? '#ced4da' : '#ffe066';
-            ctx.fillRect(bx, by, bw * (1 - FLP.clamp(gift.t / gift.T, 0, 1)), bh);
-          } else if (phase === 'wait') {
+            ctx.fillRect(bx, by, bw * (1 - u), bh);
+          }
+          for (const p of P) {
+            ctx.fillStyle = `hsla(${p.hue},100%,72%,${p.life})`;
+            const r = S * 0.01 * p.life + 1;
+            ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+          }
+          if (phase === 'over') {
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            ctx.fillRect(0, 0, w, h);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
             ctx.fillStyle = '#fff';
-            ctx.font = `700 ${Math.round(TOP * 0.3)}px system-ui, sans-serif`;
-            ctx.fillText('Montez sur les toits !', w / 2, SAY);
+            ctx.font = `800 ${Math.round(S * 0.13)}px system-ui, sans-serif`;
+            ctx.fillText(String(score), w / 2 - S * 0.07, h * 0.42);
+            ctx.drawImage(present, w / 2 + S * 0.01, h * 0.42 - S * 0.075, S * 0.15, S * 0.15);
+            ctx.font = `600 ${Math.round(S * 0.045)}px system-ui, sans-serif`;
+            ctx.fillText(`Cadeaux livrés : ${score}  ·  Record : ${best}  ·  Nouvelle partie dans ${Math.max(1, Math.ceil(timer))} s`, w / 2, h * 0.6);
           }
-          if (note) {
-            // le résultat s'affiche dans le ciel lui aussi, sous l'annonce
-            ctx.shadowBlur = fs * 0.3;
-            ctx.fillStyle = note.bad ? '#ff8787' : '#b2f2bb';
-            ctx.font = `800 ${Math.round(TOP * 0.3)}px system-ui, sans-serif`;
-            if (!gift && phase !== 'wait') ctx.fillText(note.text, w / 2, SAY);
-          }
-          ctx.shadowBlur = 0;
         },
       };
     },

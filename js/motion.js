@@ -596,6 +596,10 @@
       poseLast = now;
       // on laisse souffler l'affichage : pas plus d'une analyse sur deux tiers du temps
       poseNext = t0 + Math.max(30, (end - t0) * 1.5);
+      // Quand c'est le second modèle qui suit les joueurs (coupés par le cadre) et que MediaPipe ne situe
+      // plus personne depuis une seconde, ses analyses figent l'affichage pour rien : il ne repasse alors
+      // que deux fois par seconde, pour reprendre la main dès qu'un joueur est de nouveau vu en entier.
+      if (S.partial && now - mpSeen > 1 && now - p2Time < 1 && p2List.length) poseNext = Math.max(poseNext, t0 + 500);
     },
 
     // Positions des mains (ou des pieds) des squelettes `list`, dans le repère de l'écran : remplit cands.
@@ -684,7 +688,8 @@
       }
       if (P2.status !== 'ok' || P2.busy || !newFrame || !this.track) return;
       const now = performance.now() / 1000, kind = this.track;
-      const wait = now - mpSeen < 0.3 ? 1 : p2Empty ? 0.3 : 0;
+      // jamais plus de huit analyses par seconde : au-delà, la carte graphique manque à l'affichage
+      const wait = now - mpSeen < 0.3 ? 1 : p2Empty ? 0.3 : 0.12;
       if (now - p2Asked < wait) return;
       p2Asked = now;
       P2.analyse(video).then((list) => {

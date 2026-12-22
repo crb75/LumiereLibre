@@ -328,7 +328,7 @@
     const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.track ? `, ${M.track === 'feet' ? 'pieds' : 'mains'} situés dans ${Math.round(M.poseSure * 100)} % des analyses` : '') + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
     const P2 = FLP.pose2;
-    const pose2 = { off: 'pas encore chargé', loading: 'chargement…', ok: `prêt, calcul sur ${P2.gpu ? 'la carte graphique' : 'le processeur (lent)'}` + (P2.ms ? `, analyse en ${Math.round(P2.ms)} ms` : ''), error: `indisponible (${P2.error})` }[P2.status];
+    const pose2 = { off: 'pas encore chargé', loading: 'chargement…', ok: `prêt, calcul sur ${P2.gpu ? 'la carte graphique' : 'le processeur (lent)'}${P2.apart ? '' : ', dans la page (l’affichage peut saccader)'}` + (P2.ms ? `, analyse en ${Math.round(P2.ms)} ms` : ''), error: `indisponible (${P2.error})` }[P2.status];
     $('pose2Status').textContent = S.pose && S.partial ? `Second modèle : ${pose2}` : '';
     let warn = '';
     if (tooHigh) {
@@ -524,7 +524,7 @@
   // pour examiner après coup un défaut de suivi. À faire juste après avoir vu le défaut.
   function saveJournal() {
     const data = {
-      quand: new Date().toISOString(), deuxMoities: S.split, corpsCoupes: S.partial, secondModele: [FLP.pose2.status, FLP.pose2.gpu ? 'gpu' : 'cpu', Math.round(FLP.pose2.ms)], suivi: M.track, surface: S.surface, pose: M.poseStatus,
+      quand: new Date().toISOString(), deuxMoities: S.split, corpsCoupes: S.partial, secondModele: [FLP.pose2.status, FLP.pose2.gpu ? 'gpu' : 'cpu', FLP.pose2.apart ? 'fil séparé' : 'dans la page', Math.round(FLP.pose2.ms)], suivi: M.track, surface: S.surface, pose: M.poseStatus,
       camera: [M.video.videoWidth, M.video.videoHeight], ecran: [W, H], coins: S.quad, miroirs: [S.flipH, S.flipV], sensibilite: S.threshold, remanence: S.persist, effet: current ? FLP.effects[index].id : '',
       analyses: M.journal,
     };

@@ -142,9 +142,14 @@ seul.
   ne bouge presque plus, même levé.
 - Il est plus lent (une analyse en 0,1 à 0,2 s sur un ordinateur portable) : ses suivis sont prolongés un
   peu plus longtemps entre deux analyses, et les gestes rapides sont moins bien suivis.
-- Il calcule sur la carte graphique quand le navigateur le permet (WebGPU : Chrome et Edge récents).
-  Sinon il calcule sur le processeur, bien plus lentement, et l'affichage saccade : mieux vaut alors
-  décocher l'option. Les réglages indiquent où se fait le calcul et la durée d'une analyse.
+- Il calcule sur la carte graphique quand le navigateur le permet (WebGPU : Chrome et Edge récents),
+  sinon sur le processeur, bien plus lentement. Les réglages indiquent où se fait le calcul et la durée
+  d'une analyse.
+- Son calcul se fait dans un fil d'exécution séparé (`js/pose2-worker.js`), pour ne pas figer l'affichage :
+  fait dans la page, il divisait par deux la cadence des images. Si ce fil ne peut pas être créé, le calcul
+  retombe dans la page ; les réglages le signalent, et mieux vaut alors décocher l'option si l'affichage
+  saccade. Tant que ce modèle suit les joueurs et que MediaPipe ne voit personne, MediaPipe ne repasse
+  que deux fois par seconde.
 - Dans l'aperçu caméra, ses squelettes n'ont pas de visage détaillé ni de doigts. Dans le journal
   (touche `J`), ses analyses portent la marque `y: 1`.
 - Le modèle se charge au premier jeu lancé (une trentaine de Mo de plus, lus sur le disque).
@@ -509,7 +514,7 @@ communes à tous les joueurs).
 
 À partir du niveau 2, le traîneau lâche parfois un morceau de charbon : il faut alors quitter le toit
 annoncé, sinon c'est une vie de moins. Tous les quatre cadeaux livrés, le niveau monte : les toits changent
-de couleur et les cadeaux tombent plus vite (de 5 secondes à 2,2). La partie s'arrête à la dernière vie ;
+de couleur et les cadeaux tombent plus vite (de 3 secondes à 1,5). La partie s'arrête à la dernière vie ;
 le score est le nombre de cadeaux livrés.
 
 Le traîneau ne lâche rien tant que personne n'est sur les toits, et s'arrête après 8 secondes sans
