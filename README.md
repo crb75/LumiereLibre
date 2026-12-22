@@ -83,7 +83,7 @@ prochain lancement.
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
 Briques de lumière, Le chat et le sapin, La hotte du Père Noël,
-Patinoire (sol et mur), Le gnome et les ballons, Les gnomes et les ballons en duo (mur uniquement), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre (sol uniquement).
+Patinoire, La guirlande en panne (sol et mur), Le gnome et les ballons, Les gnomes et les ballons en duo (mur uniquement), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre, Traces dans la neige, Le traîneau du Père Noël (sol uniquement).
 
 ## Sol ou mur
 
@@ -96,9 +96,10 @@ Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) cha
 ## Mains au mur, pieds au sol
 
 Dans les jeux (Bulles, Chasse aux étoiles, Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière,
-Le chat et le sapin, La hotte du Père Noël, Le gnome et les ballons, Patinoire, Le sol est de la lave, Saute-dalles, La montre), le reste du corps est ignoré : on joue
+Le chat et le sapin, La hotte du Père Noël, Le gnome et les ballons, Patinoire, Le sol est de la lave, Saute-dalles, La montre,
+La guirlande en panne, Le traîneau du Père Noël), le reste du corps est ignoré : on joue
 avec les **mains** quand on projette au mur, avec les **pieds** quand on projette au sol. Les effets
-d'ambiance (eau, feuilles, peinture, étang) réagissent toujours à tout le corps.
+d'ambiance (eau, feuilles, peinture, étang, neige) réagissent toujours à tout le corps.
 
 Pour cela, un modèle de **reconnaissance de pose** (MediaPipe, embarqué dans `vendor/mediapipe`) repère
 dans l'image de la caméra les poignets et les chevilles de 4 personnes au plus. Chaque main ou pied visible
@@ -468,6 +469,57 @@ Seuls les pieds posés comptent : on peut sauter, mais aussi simplement enjamber
 qu'aucun pied d'appui ne se trouve sur son passage. Ce jeu a besoin de la reconnaissance de pose. Sans
 elle, la caméra ne voit que ce qui bouge et ne peut pas savoir si un pied est resté posé : les chocs ne
 sont alors pas comptés, et un message le signale.
+
+## Traces dans la neige
+
+Un effet d'ambiance pour le sol : il est couvert de neige fraîche, où chaque passage laisse une trace. La
+neige qui tombe la recouvre peu à peu, en une demi-minute environ. Des cadeaux sont enfouis dessous
+(trois au plus à la fois) : on ne les voit qu'à travers les traces, et un bref scintillement trahit de
+temps en temps leur place. Piétiner dessus un peu moins d'une seconde les déterre ; le compteur, en haut
+à gauche, repart de zéro après une minute sans personne.
+
+L'effet réagit à tout le corps et n'a pas besoin de la reconnaissance de pose. La neige est d'un blanc
+bleuté assez doux : une image trop claire gêne la caméra.
+
+## La guirlande en panne
+
+Un jeu coopératif, au sol comme au mur. Une guirlande traverse l'image, ampoules éteintes. Une ampoule
+s'allume quand on pose le pied (ou la main) dessus, reste allumée tant qu'on y reste, puis s'éteint
+quelques secondes après qu'on l'a quittée (8 secondes à la première guirlande, 5 au plus court) : un arc
+autour d'elle montre le temps qui lui reste, et elle pâlit avant de s'éteindre. Quand toutes brillent en
+même temps, la guirlande est réparée, et une autre arrive, avec une ampoule de plus (de 5 à 10). Seul, on
+y arrive en courant aux premières guirlandes ; ensuite, il faut se répartir.
+
+Il n'y a ni vies ni chronomètre. Chaque ampoule joue sa note en s'allumant. Après 40 secondes sans
+personne, on revient à la première guirlande.
+
+Le jeu demande seulement de savoir qu'un pied ou une main est là : il convient à un suivi lent, et marche
+aussi sans la reconnaissance de pose (seul ce qui bouge est alors vu : il faut remuer sur l'ampoule pour
+la garder allumée). Une ampoule n'écoute rien pendant un court instant après s'être allumée ou éteinte :
+la caméra prendrait sinon ce changement pour un mouvement.
+
+## Le traîneau du Père Noël
+
+Le sol est fait de grands toits de couleur, chacun avec sa cheminée au milieu : quatre, puis six à partir
+du niveau 3. Chaque couleur a aussi son signe (●, ▲, ■, ★, ◆, ✚), pour qui distingue mal les couleurs. Le
+traîneau va et vient dans le ciel, en haut de l'image, et lâche un cadeau pour un toit, annoncé par sa
+couleur : il faut avoir un pied sur ce toit quand le cadeau arrive (un cercle marque la cheminée visée,
+une jauge le temps qui reste). Un cadeau que personne n'attend est perdu et coûte une vie (5 vies,
+communes à tous les joueurs).
+
+À partir du niveau 2, le traîneau lâche parfois un morceau de charbon : il faut alors quitter le toit
+annoncé, sinon c'est une vie de moins. Tous les quatre cadeaux livrés, le niveau monte : les toits changent
+de couleur et les cadeaux tombent plus vite (de 5 secondes à 2,2). La partie s'arrête à la dernière vie ;
+le score est le nombre de cadeaux livrés.
+
+Le traîneau ne lâche rien tant que personne n'est sur les toits, et s'arrête après 8 secondes sans
+personne. Les toits sont grands : il suffit de savoir sur lequel se trouvent les pieds, posés ou non, ce
+qui convient à un suivi lent ou un peu décalé (joueurs coupés par le cadre). Les annonces s'affichent dans
+le ciel, jamais sur les toits.
+
+Sans la reconnaissance de pose, seul un pied qui bouge est vu : avoir bougé sur le toit dans la seconde
+qui précède l'arrivée suffit. Dans ce cas, rien ne bouge sur les toits pendant la chute (le cadeau reste
+dans le ciel et le cercle ne se resserre pas), pour que la caméra ne prenne pas le cadeau pour un joueur.
 
 ## Limites connues
 
