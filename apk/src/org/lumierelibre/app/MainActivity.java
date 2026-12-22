@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
         MIME.put("html", "text/html");
         MIME.put("css", "text/css");
         MIME.put("js", "text/javascript");
+        MIME.put("mjs", "text/javascript"); // module chargé par ONNX Runtime (second modèle de pose)
         MIME.put("json", "application/json");
         MIME.put("wasm", "application/wasm");
         MIME.put("png", "image/png");

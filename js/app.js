@@ -175,6 +175,7 @@
     $('chkPose').checked = S.pose;
     $('chkAim').checked = S.aim;
     $('chkSplit').checked = S.split;
+    $('chkPartial').checked = S.partial;
     $('selRotate').value = String(S.rotateMin);
     $('valThr').textContent = `(seuil ${S.threshold})`;
     $('valPersist').textContent = `(${Number(S.persist).toFixed(2)} s)`;
@@ -193,6 +194,7 @@
     $('chkFlipV').addEventListener('change', (e) => { S.flipV = e.target.checked; M.rebuild(); FLP.saveSettings(); });
     $('chkPose').addEventListener('change', (e) => { S.pose = e.target.checked; FLP.saveSettings(); });
     $('chkSplit').addEventListener('change', (e) => { S.split = e.target.checked; FLP.saveSettings(); });
+    $('chkPartial').addEventListener('change', (e) => { S.partial = e.target.checked; FLP.saveSettings(); });
     $('chkAim').addEventListener('change', (e) => { S.aim = e.target.checked; FLP.saveSettings(); });
     $('chkSound').addEventListener('change', (e) => { S.sound = e.target.checked; FLP.saveSettings(); });
     $('selRotate').addEventListener('change', (e) => { S.rotateMin = Number(e.target.value); rotateTimer = 0; FLP.saveSettings(); });
@@ -325,11 +327,14 @@
     $('activity').textContent = M.status === 'ok' ? `Caméra : ${v.videoWidth} × ${v.videoHeight} · Activité : ${Math.round(M.activity * 100)} %` : '';
     const pose = { off: 'pas encore chargée', loading: 'chargement…', ok: `active, ${M.poseCount} personne${M.poseCount > 1 ? 's' : ''} en vue` + (M.track ? `, ${M.track === 'feet' ? 'pieds' : 'mains'} situés dans ${Math.round(M.poseSure * 100)} % des analyses` : '') + (M.poseHz ? `, analyse en ${Math.round(M.poseMs)} ms, ${Math.round(M.poseHz)} par seconde` : ''), error: `indisponible (${M.poseError})` }[M.poseStatus];
     $('poseStatus').textContent = S.pose ? `Reconnaissance de pose : ${pose}` : '';
+    const P2 = FLP.pose2;
+    const pose2 = { off: 'pas encore chargé', loading: 'chargement…', ok: `prêt, calcul sur ${P2.gpu ? 'la carte graphique' : 'le processeur (lent)'}` + (P2.ms ? `, analyse en ${Math.round(P2.ms)} ms` : ''), error: `indisponible (${P2.error})` }[P2.status];
+    $('pose2Status').textContent = S.pose && S.partial ? `Second modèle : ${pose2}` : '';
     let warn = '';
     if (tooHigh) {
       const pc = (v) => Math.round(v * 100) + ' %';
       const need = guide + (bottom - top); // hauteur d'aperçu qu'il faudrait : un joueur, plus l'image projetée
-      warn = `⚠ Cadrage : un joueur debout occupe environ ${pc(tall)} de la hauteur de l'aperçu (${M.torso ? 'mesuré' : 'estimé : faites passer quelqu’un devant la caméra pendant un jeu pour le mesurer'}), et le haut de l'image projetée n'est qu'à ${pc(top)} du haut : les têtes sont hors champ et les joueurs ne sont pas reconnus. `;
+      warn = `⚠ Cadrage : un joueur debout occupe environ ${pc(tall)} de la hauteur de l'aperçu (${M.torso ? 'mesuré' : 'estimé : faites passer quelqu’un devant la caméra pendant un jeu pour le mesurer'}), et le haut de l'image projetée n'est qu'à ${pc(top)} du haut : les têtes sont hors champ${S.partial && FLP.pose2.status === 'ok' ? ' : ces joueurs sont suivis par le second modèle, plus lent et moins précis' : ' et les joueurs ne sont pas reconnus'}. `;
       warn += need > 0.97
         ? `L'image projetée occupe elle-même ${pc(bottom - top)} de la hauteur : les deux ne tiennent pas ensemble. Éloignez la caméra d'environ ${pc(need / 0.95 - 1)} (ou prenez un objectif plus grand-angle), puis inclinez-la pour que l'image projetée soit sous la ligne orange, son bord le plus proche tout en bas de l'aperçu.`
         : `Inclinez la caméra vers le haut jusqu'à ce que toute l'image projetée soit sous la ligne orange, son bord le plus proche tout en bas de l'aperçu.`;
@@ -519,7 +524,7 @@
   // pour examiner après coup un défaut de suivi. À faire juste après avoir vu le défaut.
   function saveJournal() {
     const data = {
-      quand: new Date().toISOString(), deuxMoities: S.split, suivi: M.track, surface: S.surface, pose: M.poseStatus,
+      quand: new Date().toISOString(), deuxMoities: S.split, corpsCoupes: S.partial, secondModele: [FLP.pose2.status, FLP.pose2.gpu ? 'gpu' : 'cpu', Math.round(FLP.pose2.ms)], suivi: M.track, surface: S.surface, pose: M.poseStatus,
       camera: [M.video.videoWidth, M.video.videoHeight], ecran: [W, H], coins: S.quad, miroirs: [S.flipH, S.flipV], sensibilite: S.threshold, remanence: S.persist, effet: current ? FLP.effects[index].id : '',
       analyses: M.journal,
     };

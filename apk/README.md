@@ -53,7 +53,7 @@ Au premier lancement, Android demande l'accès à la caméra.
 
 | Fichier | Rôle |
 | --- | --- |
-| `assets/www/` | copie du projet (page, scripts, images, sons, MediaPipe) |
+| `assets/www/` | copie du projet (page, scripts, images, sons, MediaPipe, ONNX Runtime et le second modèle de pose) |
 | `assets/android/perf.js` | script propre à Android : pose dans un fil séparé, émojis dessinés une fois |
 | `assets/android/pose-worker.js` | le fil d'exécution de la reconnaissance de pose |
 | `src/…/MainActivity.java` | l'application : sert `assets/www` à une WebView et lui accorde la caméra |

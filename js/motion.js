@@ -57,7 +57,8 @@
   const coasting = []; // pour chaque point de points[track] : est-il prolongé (pas vu à la dernière analyse) ?
   // Suivi de chaque main et de chaque pied d'une analyse à la suivante (voir _follow). Positions en cellules.
   // { x, y : position lissée ; dx, dy : dérivée lissée (filtre) ; vx, vy : vitesse ; t : dernier instant vu ;
-  //   px, py, pt : dernière position peinte et son instant ; hist, lift, air, planted : pieds posés }
+  //   px, py, pt : dernière position peinte et son instant ; hist, lift, air, planted : pieds posés ;
+  //   slow : vu en dernier par le second modèle (joueur coupé par le cadre), plus lent : voir p2Hold }
   const tracks = { hands: [], feet: [] };
   const cands = [], pairs = [];
   const STILL = 8; // vitesse (cellules par seconde) sous laquelle un pied est considéré comme posé
@@ -144,6 +145,30 @@
   // Longueur du tronc dans l'image caméra, des épaules aux hanches (en hauteurs d'image) : négative si le
   // squelette est à l'envers.
   const torsoLen = (lm) => (lm[23].y + lm[24].y - lm[11].y - lm[12].y) / 2;
+
+  // ---- Joueurs coupés par le cadre (réglage S.partial, voir _partial et js/pose2.js) ----
+  // MediaPipe ne trouve presque jamais un joueur dont les épaules sortent du champ. Un second modèle, plus
+  // lent, situe alors ses pieds avec les jambes seules (ou ses mains avec le buste seul). Il ne sert que
+  // pour les joueurs que MediaPipe ne situe pas : ses analyses arrivent à leur propre rythme, entre celles
+  // de MediaPipe, et leurs suivis (marqués `slow`) restent en vie plus longtemps entre deux observations.
+  let p2Asked = -9; // instant de la dernière analyse demandée au second modèle
+  let p2Time = -9; // instant de sa dernière réponse
+  let p2Hold = 0.5; // durée pendant laquelle un de ses suivis reste en vie sans être revu (suit sa cadence)
+  let p2Gap = 0; // plus long écart récent entre deux de ses réponses
+  let p2Empty = false; // sa dernière analyse n'a-t-elle vu personne ?
+  let p2List = []; // les joueurs qu'il est seul à situer, à sa dernière réponse
+  let mpList = []; // squelettes de la dernière analyse de MediaPipe
+  let mpSeen = -9; // dernière analyse où MediaPipe a situé une main ou un pied du genre suivi
+  // poignets ou chevilles situés par MediaPipe à sa dernière analyse, dans l'image caméra : x, y, rayon (en
+  // hauteurs d'image) en deçà duquel un point du second modèle appartient au même joueur
+  const mpEnds = [];
+  const SLOW_MAX = 0.8; // plafond de p2Hold
+  // Les deux modèles se partagent la carte graphique : une analyse du second retarde parfois celle de
+  // MediaPipe de plus de HOLD, et ses suivis disparaissaient alors un instant (vu à l'essai). Ils restent
+  // donc en vie un peu plus d'une fois et demie le plus long écart récent entre deux analyses.
+  let mpGap = 0, mpHold = HOLD;
+  const holdOf = (tr) => (tr.slow ? p2Hold : mpHold);
+  let sureLast = -1; // dernière mise à jour de `sure`
 
   const journal = []; // voir _record
   let trackId = 0;
@@ -535,45 +560,16 @@
         return;
       }
       this.split = split;
+      const extra = now - p2Time < p2Hold ? p2List.length : 0; // joueurs que seul le second modèle situe
       for (const kind in PARTS) {
-        cands.length = 0;
-        let who = -1; // numéro de la personne dans cette analyse : il réunit ses deux pieds (ou ses deux mains)
-        for (const lm of list) {
-          who++;
-          // Au sol, un joueur est debout : un squelette aux épaules plus basses que les hanches est une
-          // erreur du modèle (un enregistrement réel en montrait sur les joueurs coupés par le bord du champ).
-          if (kind === 'feet' && torsoLen(lm) <= 0) continue;
-          const lift = kind === 'feet' ? footLift(lm) : lifts;
-          for (let side = 0; side < 2; side++) {
-            const ids = PARTS[kind][side]; // 0 : membre gauche de la personne, 1 : membre droit
-            // moyenne des points de la main (ou du pied), pondérée par leur visibilité : un point qui
-            // devient visible ou cesse de l'être ne fait pas sauter la position
-            let x = 0, y = 0, n = 0, s = 0;
-            for (const id of ids) {
-              const p = lm[id];
-              if (!p) continue;
-              const vis = p.visibility === undefined ? 1 : p.visibility;
-              if (vis < VIS_KEEP) continue;
-              const wt = kind === 'feet' && id < 29 ? vis * ANKLE : vis;
-              x += p.x * wt;
-              y += p.y * wt;
-              n += wt;
-              if (vis > s) s = vis;
-            }
-            if (!n) continue;
-            x /= n;
-            y /= n;
-            const w = (inv[6] * x + inv[7] * y + inv[8]) * invSign;
-            if (w < 1e-9) continue; // au-delà de la ligne de fuite de la surface
-            let u = (inv[0] * x + inv[1] * y + inv[2]) * invSign / w, v = (inv[3] * x + inv[4] * y + inv[5]) * invSign / w;
-            if (S.flipH) u = 1 - u;
-            if (S.flipV) v = 1 - v;
-            // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
-            if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5) cands.push({ x: u * GW, y: v * GH, s, side, who, lift: kind === 'feet' ? lift[side] : 0 });
-          }
+        this._cands(list, kind, 0);
+        if (kind === this.track) {
+          mpEnds.length = 0;
+          for (const c of cands) mpEnds.push(c.cx, c.cy, c.r);
+          if (cands.length) mpSeen = now;
         }
-        this._follow(tracks[kind], now, kind === 'feet', 2 * list.length);
-        if (kind === this.track) this._record(list, tracks[kind], now);
+        this._follow(tracks[kind], now, kind === 'feet', 2 * (list.length + (kind === this.track ? extra : 0)));
+        if (kind === this.track) this._record(list, tracks[kind], now, 0);
       }
       // Longueur du tronc des joueurs bien vus, lissée : elle donne la taille d'un joueur dans l'image, pour
       // l'aide au cadrage des réglages.
@@ -582,21 +578,150 @@
         if (t < 0.05 || Math.min(lm[11].visibility, lm[12].visibility, lm[23].visibility, lm[24].visibility) < 0.5) continue;
         this.torso = this.torso ? this.torso + 0.1 * (t - this.torso) : t;
       }
-      this.skeletons = list;
-      this.poseCount = list.length;
+      mpList = list;
+      this._publish(now);
       if (this.track) {
         let seen = 0;
         for (const tr of tracks[this.track]) if (tr.t === now) seen = 1;
-        const gap = poseLast >= 0 ? Math.min(0.3, now - poseLast) : 0.15;
-        sure += (1 - Math.exp(-gap / 0.7)) * (seen - sure);
-        this.poseSure = sure;
+        // Tant que le second modèle répond, une analyse de MediaPipe qui ne situe personne ne dit rien de
+        // la fiabilité du suivi : c'est le cas normal d'un joueur coupé par le cadre, que l'autre modèle suit.
+        const second = S.partial && FLP.pose2 && FLP.pose2.status === 'ok' && now - p2Time < 1.5;
+        if (seen || !second) this._sure(seen, now);
       }
       const end = performance.now();
       this.poseMs = end - t0;
       if (poseLast >= 0 && now > poseLast) this.poseHz += (1 / (now - poseLast) - this.poseHz) * (this.poseHz ? 0.1 : 1);
+      mpGap = poseLast >= 0 ? Math.max(Math.min(1, now - poseLast), mpGap * 0.95) : 0;
+      mpHold = S.partial ? FLP.clamp(1.6 * mpGap, HOLD, 0.5) : HOLD;
       poseLast = now;
       // on laisse souffler l'affichage : pas plus d'une analyse sur deux tiers du temps
       poseNext = t0 + Math.max(30, (end - t0) * 1.5);
+    },
+
+    // Positions des mains (ou des pieds) des squelettes `list`, dans le repère de l'écran : remplit cands.
+    // `base` décale le numéro des personnes, pour que celles du second modèle ne se confondent pas avec
+    // celles de MediaPipe.
+    _cands(list, kind, base) {
+      cands.length = 0;
+      const aspect = video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+      let who = base - 1; // numéro de la personne dans cette analyse : il réunit ses deux pieds (ou ses deux mains)
+      for (const lm of list) {
+        who++;
+        // Au sol, un joueur est debout : un squelette aux épaules plus basses que les hanches est une
+        // erreur du modèle (un enregistrement réel en montrait sur les joueurs coupés par le bord du champ).
+        // Le second modèle, lui, sert justement quand le tronc n'est pas visible : on vérifie alors, jambe
+        // par jambe, que la cheville est sous le genou.
+        if (kind === 'feet' && !lm.partial && torsoLen(lm) <= 0) continue;
+        const lift = kind === 'feet' && !lm.partial ? footLift(lm) : lifts;
+        if (lm.partial) lifts[0] = lifts[1] = 0; // ce modèle ne donne pas la hauteur des pieds
+        // taille du joueur dans l'image, pour reconnaître le même joueur d'un modèle à l'autre (voir _partial)
+        const r = 0.35 * Math.max(0.08, Math.abs(torsoLen(lm)) || 0);
+        for (let side = 0; side < 2; side++) {
+          const ids = PARTS[kind][side]; // 0 : membre gauche de la personne, 1 : membre droit
+          if (kind === 'feet' && lm.partial) {
+            const knee = lm[25 + side], ankle = lm[27 + side];
+            if (knee.visibility >= VIS_KEEP && ankle.y <= knee.y) continue;
+          }
+          // moyenne des points de la main (ou du pied), pondérée par leur visibilité : un point qui
+          // devient visible ou cesse de l'être ne fait pas sauter la position
+          let x = 0, y = 0, n = 0, s = 0;
+          for (const id of ids) {
+            const p = lm[id];
+            if (!p) continue;
+            const vis = p.visibility === undefined ? 1 : p.visibility;
+            if (vis < VIS_KEEP) continue;
+            const wt = kind === 'feet' && id < 29 ? vis * ANKLE : vis;
+            x += p.x * wt;
+            y += p.y * wt;
+            n += wt;
+            if (vis > s) s = vis;
+          }
+          if (!n) continue;
+          x /= n;
+          y /= n;
+          const w = (inv[6] * x + inv[7] * y + inv[8]) * invSign;
+          if (w < 1e-9) continue; // au-delà de la ligne de fuite de la surface
+          let u = (inv[0] * x + inv[1] * y + inv[2]) * invSign / w, v = (inv[3] * x + inv[4] * y + inv[5]) * invSign / w;
+          if (S.flipH) u = 1 - u;
+          if (S.flipV) v = 1 - v;
+          // on suit aussi ce qui est un peu hors de l'image projetée : la main qui y entre a déjà sa vitesse
+          if (u > -0.5 && u < 1.5 && v > -0.5 && v < 1.5)
+            // cx, cy : la cheville ou le poignet lui-même, que les deux modèles donnent (le talon et la pointe, non)
+            cands.push({ x: u * GW, y: v * GH, s, side, who, lift: kind === 'feet' ? lift[side] : 0, slow: !!lm.partial, cx: lm[ids[0]].x * aspect, cy: lm[ids[0]].y, r });
+        }
+      }
+    },
+
+    // Fiabilité du suivi : moyenne glissante (0,7 s environ) des analyses qui ont situé une main ou un pied.
+    _sure(seen, now) {
+      const gap = sureLast >= 0 ? Math.min(0.3, now - sureLast) : 0.15;
+      sure += (1 - Math.exp(-gap / 0.7)) * (seen - sure);
+      sureLast = now;
+      this.poseSure = sure;
+    },
+
+    // Squelettes montrés dans l'aperçu des réglages : ceux de MediaPipe, et les joueurs que seul le second
+    // modèle situe, tant que sa réponse est récente.
+    _publish(now) {
+      const more = now - p2Time < p2Hold ? p2List : [];
+      this.skeletons = more.length ? mpList.concat(more) : mpList;
+      this.poseCount = this.skeletons.length;
+    },
+
+    // Joueurs coupés par le cadre : fait tourner le second modèle (voir js/pose2.js) à côté de MediaPipe.
+    //  - Si MediaPipe situe déjà des mains ou des pieds, le second modèle ne passe qu'une fois par
+    //    seconde, pour un éventuel autre joueur coupé par le cadre : chacune de ses analyses retarde un
+    //    peu celles de MediaPipe. Il passe aussi au ralenti tant qu'il ne voit personne. Sinon, il
+    //    enchaîne les analyses.
+    //  - Son analyse ne bloque pas l'affichage (sur carte graphique) : la réponse arrive plus tard, et
+    //    elle est traitée à ce moment-là (voir _second).
+    _partial(newFrame) {
+      const P2 = FLP.pose2;
+      if (!P2) return;
+      if (P2.status === 'off') {
+        P2.load().then(() => this.onStatus && this.onStatus(this.status));
+        return;
+      }
+      if (P2.status !== 'ok' || P2.busy || !newFrame || !this.track) return;
+      const now = performance.now() / 1000, kind = this.track;
+      const wait = now - mpSeen < 0.3 ? 1 : p2Empty ? 0.3 : 0;
+      if (now - p2Asked < wait) return;
+      p2Asked = now;
+      P2.analyse(video).then((list) => {
+        if (list && kind === this.track && S.partial) this._second(list, kind);
+      });
+    },
+
+    // Traite une réponse du second modèle : écarte les joueurs que MediaPipe situe déjà, et suit les autres.
+    _second(list, kind) {
+      const now = performance.now() / 1000;
+      this._cands(list, kind, 100);
+      // Un joueur situé par les deux modèles est laissé à MediaPipe, plus rapide et plus précis : on le
+      // reconnaît à un poignet (ou une cheville) placé au même endroit de l'image par les deux.
+      const same = new Set();
+      if (now - mpSeen < 0.3) {
+        for (const c of cands)
+          for (let k = 0; k < mpEnds.length; k += 3)
+            if (Math.hypot(c.cx - mpEnds[k], c.cy - mpEnds[k + 1]) < Math.max(c.r, mpEnds[k + 2])) same.add(c.who);
+      }
+      for (let i = cands.length - 1; i >= 0; i--) if (same.has(cands[i].who)) cands.splice(i, 1);
+      const whos = new Set();
+      for (const c of cands) whos.add(c.who);
+      // ses suivis doivent tenir jusqu'à sa réponse suivante, même si elle tarde : un peu moins de deux
+      // fois le plus long écart récent entre deux réponses
+      p2Gap = now - p2Time < 1 ? Math.max(now - p2Time, p2Gap * 0.9) : 0;
+      if (p2Gap) p2Hold = FLP.clamp(1.8 * p2Gap, 0.3, SLOW_MAX);
+      p2Time = now;
+      p2Empty = list.length === 0;
+      p2List = list.filter((lm, i) => whos.has(100 + i));
+      const trs = tracks[kind];
+      this._follow(trs, now, kind === 'feet', 2 * (p2List.length + (now - poseLast < 0.3 ? mpList.length : 0)));
+      this._publish(now);
+      let seen = 0;
+      for (const tr of trs) if (tr.t === now) seen = 1;
+      // quand MediaPipe situe lui-même les joueurs, c'est lui qui dit si le suivi est fiable
+      if (seen || now - mpSeen > 0.3) this._sure(seen, now);
+      this._record(list, trs, now, 1);
     },
 
     // Charge le second modèle de l'option « deux moitiés ». Tant qu'il n'est pas prêt, l'image entière
@@ -672,13 +797,16 @@
     // Par analyse : les squelettes vus (centre du tronc, poignets ou chevilles avec leur visibilité, dans
     // l'image caméra), les positions retenues (cellules, visibilité) et les suivis (identifiant, position,
     // vitesse, temps écoulé depuis qu'il a été vu : 0 = vu à cette analyse, hauteur du pied, pied posé ou non).
-    _record(list, trs, now) {
+    // `second` : l'analyse vient-elle du second modèle (joueurs coupés par le cadre) ? Ses lignes portent
+    // `y: 1`, sa durée d'analyse, et tous les squelettes qu'il a vus, y compris ceux laissés à MediaPipe.
+    _record(list, trs, now, second) {
       const r = (v) => Math.round(v * 1000) / 1000;
       const ends = this.track === 'feet' ? [27, 28] : [15, 16];
       journal.push({
         t: r(now),
-        ms: Math.round(performance.now() - now * 1000),
-        split: this.split ? tiles.map((T) => [r(T.ax), r(T.aw), T.people.length]) : 0,
+        y: second ? 1 : 0,
+        ms: Math.round(second ? FLP.pose2.ms : performance.now() - now * 1000),
+        split: this.split && !second ? tiles.map((T) => [r(T.ax), r(T.aw), T.people.length]) : 0,
         // ce qui commandait le jeu à cet instant : la pose (1) ou le mouvement seul (0), la fiabilité de la
         // pose (voir SURE_ON) et le nombre de cellules tenues pour des mains ou des pieds
         pose: this.limbPose ? 1 : 0,
@@ -694,7 +822,7 @@
         found: cands.map((c) => [r(c.x), r(c.y), r(c.s)]),
         tracks: trs.map((tr) => [tr.id, r(tr.x), r(tr.y), r(tr.vx), r(tr.vy), r(now - tr.t), r(tr.lift), tr.planted ? 1 : 0]),
       });
-      if (journal.length > 400) journal.shift();
+      if (journal.length > 600) journal.shift();
     },
 
     // Position d'un suivi `age` secondes après sa dernière observation : il continue sur sa lancée,
@@ -740,10 +868,11 @@
         tr.vy += 0.6 * ((tr.y - oy) / dt - tr.vy);
         tr.lift += 0.5 * (c.lift - tr.lift);
         tr.who = c.who;
+        tr.slow = c.slow;
         tr.sd += 0.3 * (c.side - tr.sd); // côté lissé : une erreur passagère du modèle ne l'inverse pas
         tr.t = now;
       }
-      for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > HOLD) list.splice(i, 1);
+      for (let i = list.length - 1; i >= 0; i--) if (now - list[i].t > holdOf(list[i])) list.splice(i, 1);
       for (const c of cands) {
         if (c.used || c.s < VIS_NEW) continue;
         // une main ne peut pas être à deux endroits : la nouvelle remplace le suivi perdu le plus proche
@@ -757,7 +886,7 @@
           }
         }
         if (lost >= 0) list.splice(lost, 1);
-        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], lift: c.lift, air: false, planted: false, id: ++trackId, sd: c.side, who: c.who });
+        list.push({ x: c.x, y: c.y, dx: 0, dy: 0, vx: 0, vy: 0, t: now, px: 0, py: 0, pt: -1, hist: [], lift: c.lift, air: false, planted: false, id: ++trackId, sd: c.side, who: c.who, slow: c.slow });
       }
       // au-delà du plafond, on retire d'abord les suivis qui ne sont plus vus depuis le plus longtemps
       if (cap > 0 && list.length > cap) {
@@ -820,6 +949,7 @@
       if (S.pose && S.split && landmarker && !lander2 && !loading2) this._loadSplit();
       if (S.pose && landmarker) {
         if (newFrame && performance.now() >= poseNext) this._detect();
+        if (S.partial) this._partial(newFrame);
       }
       // Le modèle ne voit personne, ou seulement de temps en temps (caméra trop à la verticale, joueur
       // trop petit, trop sombre, ou tête hors du champ) : plutôt que de rendre le jeu injouable, on
@@ -853,7 +983,7 @@
       pts.length = planted.length = coasting.length = 0;
       for (const tr of tracks[kind]) {
         const age = now - tr.t;
-        if (age > HOLD) continue;
+        if (age > holdOf(tr)) continue;
         const k = this._ahead(tr, age), x = tr.x + tr.vx * k, y = tr.y + tr.vy * k;
         const fresh = now - tr.pt > 0.1; // pas peinte récemment : pas de trajet à balayer
         this._paint(fresh ? x : tr.px, fresh ? y : tr.py, x, y, kind === 'feet' && tr.planted);
@@ -864,7 +994,7 @@
         if (x < 0 || y < 0 || x >= GW || y >= GH) continue;
         pts.push(x / GW, y / GH);
         planted.push(kind === 'feet' && tr.planted);
-        coasting.push(tr.t < poseLast);
+        coasting.push(tr.t < (tr.slow ? p2Time : poseLast));
       }
       for (let i = 0; i < N; i++) limbMask[i] = lg[i] >= 0.5 ? 1 : 0;
     },

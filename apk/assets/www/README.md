@@ -3,8 +3,8 @@
 Projection interactive libre et gratuite : un vidéoprojecteur, une webcam, un navigateur.
 Les effets projetés au sol (ou au mur) réagissent aux mouvements des personnes.
 
-Aucune installation, aucun compte, aucune connexion : tout tourne en local dans le navigateur. La seule
-bibliothèque utilisée (reconnaissance de pose) est fournie dans le dossier `vendor/`.
+Aucune installation, aucun compte, aucune connexion : tout tourne en local dans le navigateur. Les
+bibliothèques utilisées (reconnaissance de pose) sont fournies dans le dossier `vendor/`.
 
 ## Lancer
 
@@ -40,7 +40,9 @@ demande un appareil assez puissant. Les détails sont dans [`apk/README.md`](apk
    l'image projetée n'occupe guère plus d'un tiers de la hauteur de l'aperçu et la moitié de sa largeur.
    Sinon, le panneau de réglages le signale : il mesure la taille des joueurs que le modèle a vus, trace
    dans l'aperçu une ligne orange en pointillés sous laquelle doit se trouver toute l'image projetée, et
-   dit s'il suffit d'incliner la caméra ou s'il faut l'éloigner, et de combien.
+   dit s'il suffit d'incliner la caméra ou s'il faut l'éloigner, et de combien. Si ce cadrage est
+   impossible, les joueurs coupés par le cadre sont suivis par un second modèle, plus lent et un peu moins
+   précis (voir « Joueurs coupés par le cadre »).
 3. Ouvrez la page sur l'écran du projecteur, passez en plein écran (`F`).
 4. Ouvrez **Caméra & calibration** (`C`), cochez **Afficher la mire**, puis faites glisser les poignées 1 à 4
    sur les quatre coins numérotés visibles dans l'aperçu caméra.
@@ -119,6 +121,33 @@ modèle. Un joueur visible dans les deux moitiés n'est analysé que dans une se
 ces moitiés sont encadrées en pointillés (jaune à gauche, violet à droite). L'option est plus lente, et
 moins bonne pour un joueur très près de la caméra, que les moitiés coupent.
 
+### Joueurs coupés par le cadre
+
+Le modèle de MediaPipe cherche d'abord un tronc, puis place les membres : un joueur dont les épaules
+sortent du champ de la caméra n'est presque jamais reconnu. Essayé sur des photos coupées de plus en plus
+bas, il ne situe plus aucune cheville une fois l'image coupée aux hanches.
+
+L'option **Joueurs coupés par le cadre : les suivre avec un second modèle** (réglages, cochée par défaut)
+fait donc tourner à côté de lui un second modèle, YOLO11n-pose (`vendor/yolo`, exécuté par ONNX Runtime
+Web, `vendor/onnxruntime`), qui repère chaque personne d'un seul coup : sur les mêmes photos, il situe
+les chevilles aussi souvent avec les genoux seuls qu'avec le corps entier, et les poignets avec le buste
+seul.
+
+- Un joueur vu en entier reste suivi par MediaPipe, plus rapide et plus précis. Le second modèle ne suit
+  que les joueurs que MediaPipe ne situe pas ; il passe alors en continu, et sinon une fois par seconde,
+  à la recherche d'un autre joueur coupé par le cadre.
+- Il ne donne ni le talon ni la pointe du pied : le pied est placé dans le prolongement du tibia, un peu
+  sous la cheville. Il ne donne pas non plus la hauteur des pieds : un pied est tenu pour posé dès qu'il
+  ne bouge presque plus, même levé.
+- Il est plus lent (une analyse en 0,1 à 0,2 s sur un ordinateur portable) : ses suivis sont prolongés un
+  peu plus longtemps entre deux analyses, et les gestes rapides sont moins bien suivis.
+- Il calcule sur la carte graphique quand le navigateur le permet (WebGPU : Chrome et Edge récents).
+  Sinon il calcule sur le processeur, bien plus lentement, et l'affichage saccade : mieux vaut alors
+  décocher l'option. Les réglages indiquent où se fait le calcul et la durée d'une analyse.
+- Dans l'aperçu caméra, ses squelettes n'ont pas de visage détaillé ni de doigts. Dans le journal
+  (touche `J`), ses analyses portent la marque `y: 1`.
+- Le modèle se charge au premier jeu lancé (une trentaine de Mo de plus, lus sur le disque).
+
 Chaque main et chaque pied est suivi d'une analyse à la suivante : sa position est lissée (elle ne tremble
 pas au repos, sans prendre de retard dans les gestes rapides), elle est prolongée sur sa lancée entre deux
 analyses et pendant un cinquième de seconde si le modèle la perd de vue, et tout le trajet parcouru depuis
@@ -140,7 +169,8 @@ n'apparaît que lorsque la reconnaissance de pose commande le jeu.
   de centimètres pour un adulte). Un pied levé ne compte donc pas, même tenu immobile en l'air.
   Avec l'affichage de la détection, ils sont cerclés de jaune, les pieds en mouvement de blanc ;
 - le modèle reconnaît mieux une personne vue en entier, assez grande dans l'image et correctement éclairée.
-  Une personne dont la tête sort du champ de la caméra n'est presque jamais reconnue. Le panneau
+  Une personne dont les épaules sortent du champ de la caméra n'est presque jamais reconnue par le
+  premier modèle : le second prend alors le relais (voir « Joueurs coupés par le cadre »). Le panneau
   **Caméra & calibration** indique, pendant un jeu, dans quelle part des analyses les mains ou les pieds
   ont été situés : visez plus de 90 % ;
 - il demande un ordinateur avec accélération graphique pour rester fluide.

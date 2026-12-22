@@ -19,6 +19,7 @@
     sound: true,
     pose: true, // reconnaissance de pose pour suivre les mains et les pieds (sinon : tri du mouvement)
     split: false, // analyse de pose en deux moitiés d'image, pour mieux voir deux joueurs côte à côte
+    partial: true, // second modèle de pose pour les joueurs que la caméra ne voit pas en entier (voir pose2.js)
     aim: false, // point rouge de visée sur chaque main ou pied suivi par la reconnaissance de pose
     surface: 'sol', // 'sol' ou 'mur'
     profiles: {}, // calibration mémorisée par surface
