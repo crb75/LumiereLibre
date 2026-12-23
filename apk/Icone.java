@@ -10,7 +10,7 @@ import java.util.ArrayDeque;
 import javax.imageio.ImageIO;
 
 /**
- * Fabrique les images de l'icône et de la bannière Android à partir de ../icone-apk.png (un carré arrondi sur fond noir).
+ * Fabrique les images de l'icône et de la bannière Android à partir de ../img/icone-apk.png (un carré arrondi sur fond noir).
  *
  *   java Icone.java            (dans ce dossier, avec le JDK qui sert à build.sh)
  *
@@ -29,7 +29,7 @@ public class Icone {
 
   public static void main(String[] args) throws Exception {
     File dossier = new File(System.getProperty("user.dir"));
-    BufferedImage src = ImageIO.read(new File(dossier, args.length > 0 ? args[0] : "../icone-apk.png"));
+    BufferedImage src = ImageIO.read(new File(dossier, args.length > 0 ? args[0] : "../img/icone-apk.png"));
     int w = src.getWidth(), h = src.getHeight();
     int[] px = src.getRGB(0, 0, w, h, null, 0, w);
 
