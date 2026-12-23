@@ -19,6 +19,7 @@ if [ "${1:-}" = "--sync" ]; then
   mkdir -p assets/www
   cp -R ../css ../img ../js ../snd ../vendor ../index.html ../LICENSE ../README.md assets/www/
   find assets/www -name .DS_Store -delete
+  rm -f assets/www/img/icone-apk.png # source de l'icône (voir Icone.java) : inutile dans l'application
 fi
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
@@ -41,6 +42,7 @@ mkdir -p build/classes build/gen build/dex
 echo "Ressources…"
 "$BT/aapt2" compile --dir res -o build/res.zip
 # Le modèle de pose et le WebAssembly restent non compressés : lus directement, sans décompression.
+# (Les compresser ferait gagner 27 Mo, au prix d'une décompression à chaque chargement des modèles.)
 "$BT/aapt2" link -o build/unsigned.apk -I "$JAR" --manifest AndroidManifest.xml -A assets \
   --java build/gen -0 task -0 wasm \
   --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
