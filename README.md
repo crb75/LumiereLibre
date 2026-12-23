@@ -83,7 +83,7 @@ prochain lancement.
 Eau vive, Feuilles d'automne, Bulles, Peinture de lumière, Chasse aux étoiles, Tape-taupes, Foot de lumière,
 Air hockey, Raquettes de lumière, Curling,
 Briques de lumière, Le chat et le sapin, La hotte du Père Noël,
-Patinoire, La guirlande en panne (sol et mur), Le gnome et les ballons, Les gnomes et les ballons en duo (mur uniquement), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre, Traces dans la neige, Le traîneau du Père Noël (sol uniquement).
+Patinoire, La guirlande en panne (sol et mur), Le gnome et les ballons, Les gnomes et les ballons en duo (mur uniquement), Étang aux poissons et Le sol est de la lave, Saute-dalles, La montre, Traces dans la neige, Le traîneau du Père Noël, Les rennes égarés (sol uniquement).
 
 ## Sol ou mur
 
@@ -97,7 +97,7 @@ Le sélecteur **Projection sur : Sol / Mur** (menu, réglages ou touche `S`) cha
 
 Dans les jeux (Bulles, Chasse aux étoiles, Tape-taupes, Foot de lumière, Air hockey, Raquettes de lumière, Curling, Briques de lumière,
 Le chat et le sapin, La hotte du Père Noël, Le gnome et les ballons, Patinoire, Le sol est de la lave, Saute-dalles, La montre,
-La guirlande en panne, Le traîneau du Père Noël), le reste du corps est ignoré : on joue
+La guirlande en panne, Le traîneau du Père Noël, Les rennes égarés), le reste du corps est ignoré : on joue
 avec les **mains** quand on projette au mur, avec les **pieds** quand on projette au sol. Les effets
 d'ambiance (eau, feuilles, peinture, étang, neige) réagissent toujours à tout le corps.
 
@@ -525,6 +525,35 @@ le ciel, jamais sur les toits.
 Sans la reconnaissance de pose, seul un pied qui bouge est vu : avoir bougé sur le toit dans la seconde
 qui précède l'arrivée suffit. Dans ce cas, rien ne bouge sur les toits pendant la chute (le cadeau reste
 dans le ciel et le cercle ne se resserre pas), pour que la caméra ne prenne pas le cadeau pour un joueur.
+
+## Les rennes égarés
+
+Un jeu coopératif pour le sol. La veille de Noël, les rennes se sont échappés dans la neige : il faut les
+ramener à l'étable, sur le bord droit de l'image, avant minuit. Les rennes **fuient les pieds** : on ne les
+touche pas, on les pousse devant soi en marchant vers eux, jusqu'à la barrière ouverte dans la clôture
+(entre les deux lanternes). Un renne poussé vers la barrière la trouve tout seul ; une fois entré, il va à
+son box, qui s'éclaire.
+
+- Laissé tranquille, un renne broute, puis repart vagabonder, plutôt en s'éloignant de l'étable.
+- Les rennes proches restent ensemble : on peut mener un petit troupeau.
+- Le renne au **nez rouge** est plus craintif : il détale de plus loin et plus vite.
+- Un renne acculé (dans un coin, contre la clôture) finit par filer entre les jambes vers le milieu du
+  pré : mieux vaut le contourner que le serrer.
+
+L'horloge, en haut, donne le temps qu'il reste avant minuit : 44 secondes pour les 3 rennes du premier
+niveau (20 secondes, plus 8 par renne), et chaque renne rentré en rend 4. Elle ne tourne que s'il y a
+quelqu'un dans le pré. Quand tous les rennes sont rentrés, le niveau monte : un renne de plus (de 3 à 8),
+des rennes un peu plus vifs, une barrière plus étroite. À partir du niveau 3, des sapins (de 2 à 4) font
+obstacle aux rennes, pas aux joueurs. À partir du niveau 5, un lutin farceur traverse parfois le pré vers
+la barrière : s'il l'atteint, le dernier renne rentré ressort au galop. Il suffit de s'approcher du lutin
+pour le chasser. À minuit, la partie s'arrête ; le score est le nombre de rennes rentrés. Après
+40 secondes sans personne, on revient au premier niveau.
+
+Le jeu demande seulement de savoir à peu près où sont les pieds, posés ou non : il convient à un suivi
+lent ou un peu décalé (joueurs coupés par le cadre). Sans la reconnaissance de pose, seul un pied qui
+bouge est vu, et la caméra voit aussi les rennes projetés : ce qui bouge sur un renne, ou là où il vient
+de passer, est ignoré. Le joueur qui le suit marche justement là : les rennes le sentent alors de plus
+loin. La neige est d'un bleu assez sombre, pour ne pas gêner la caméra.
 
 ## Limites connues
 
